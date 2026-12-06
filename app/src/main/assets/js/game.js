@@ -71,6 +71,7 @@ var G = (function () {
     var r = clamp(Math.round(base + gauss() * 3 - (young ? 8 : 0)), 25, 94);
     var pot = age < 24 ? clamp(r + irand(2, 14), r, 96) : r;
     var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)), at: makeSkills(pos), fit: 100 };
+    p.sp = roleFor(p);
     S.players[p.id] = p;
     club.squad.push(p.id);
     return p;
@@ -109,6 +110,110 @@ var G = (function () {
     while (club.squad.length < 20) makePlayer(club, pick(['D', 'M', 'F', 'D', 'M']), s - 2, nat, true);
     return true;
   }
+  // ---------- detailed positions ----------
+  // Each player has a broad group (G/D/M/F, used by the match engine) and a role:
+  // GK; LB CB RB; DM CM AM LM RM; LW ST RW.
+  var ROLE_GROUP = { GK: 'G', LB: 'D', CB: 'D', RB: 'D', DM: 'M', CM: 'M', AM: 'M', LM: 'M', RM: 'M', LW: 'F', ST: 'F', RW: 'F' };
+  // where each role plays: depth (0 = own goal .. 6 = opposition goal) and side (-1 left, 0 centre, 1 right)
+  var ROLE_SPOT = { GK: [0, 0], LB: [1.2, -1], CB: [1, 0], RB: [1.2, 1], DM: [2.2, 0], CM: [3, 0], AM: [4, 0], LM: [3.3, -1], RM: [3.3, 1], LW: [4.6, -1], ST: [5, 0], RW: [4.6, 1] };
+  // Players everyone knows the position of
+  var KNOWN_ROLES = {
+    'Bukayo Saka': 'RW', 'Mohamed Salah': 'RW', 'Declan Rice': 'CM', 'Rodri': 'DM', 'Martin Ødegaard': 'AM', 'Cole Palmer': 'AM', 'Erling Haaland': 'ST', 'Alexander Isak': 'ST',
+    'Viktor Gyökeres': 'ST', 'Virgil van Dijk': 'CB', 'William Saliba': 'CB', 'Gabriel Magalhães': 'CB', 'Jurriën Timber': 'RB', 'Riccardo Calafiori': 'LB', 'Andrew Robertson': 'LB',
+    'Milos Kerkez': 'LB', 'Jeremie Frimpong': 'RB', 'Florian Wirtz': 'AM', 'Dominik Szoboszlai': 'CM', 'Alexis Mac Allister': 'CM', 'Ryan Gravenberch': 'DM', 'Moisés Caicedo': 'DM',
+    'Enzo Fernández': 'CM', 'Marc Cucurella': 'LB', 'Reece James': 'RB', 'Joško Gvardiol': 'CB', 'Rúben Dias': 'CB', 'Jérémy Doku': 'LW', 'Phil Foden': 'AM', 'Bernardo Silva': 'CM',
+    'Bruno Fernandes': 'AM', 'Bryan Mbeumo': 'RW', 'Matheus Cunha': 'AM', 'Amad Diallo': 'RW', 'Kylian Mbappé': 'ST', 'Vinícius Júnior': 'LW', 'Jude Bellingham': 'AM', 'Federico Valverde': 'CM',
+    'Aurélien Tchouaméni': 'DM', 'Lamine Yamal': 'RW', 'Raphinha': 'LW', 'Pedri': 'CM', 'Robert Lewandowski': 'ST', 'Harry Kane': 'ST', 'Jamal Musiala': 'AM', 'Joshua Kimmich': 'DM',
+    'Michael Olise': 'RW', 'Alphonso Davies': 'LB', 'Dayot Upamecano': 'CB', 'Ousmane Dembélé': 'RW', 'Achraf Hakimi': 'RB', 'Nuno Mendes': 'LB', 'Vitinha': 'CM', 'Khvicha Kvaratskhelia': 'LW',
+    'Marquinhos': 'CB', 'Lautaro Martínez': 'ST', 'Nicolò Barella': 'CM', 'Alessandro Bastoni': 'CB', 'Federico Dimarco': 'LB', 'Rafael Leão': 'LW', 'Christian Pulisic': 'RW',
+    'Anthony Gordon': 'LW', 'Bruno Guimarães': 'CM', 'Sandro Tonali': 'DM', 'Kieran Trippier': 'RB', 'Ollie Watkins': 'ST', 'Morgan Rogers': 'AM', 'John McGinn': 'CM', 'Eberechi Eze': 'AM',
+    'Jean-Philippe Mateta': 'ST', 'Antoine Semenyo': 'RW', 'Mohammed Kudus': 'RW', 'Jarrod Bowen': 'RW', 'Cristhian Mosquera': 'CB', 'Martín Zubimendi': 'DM', 'Noni Madueke': 'RW',
+    'Gabriel Martinelli': 'LW', 'Mikel Merino': 'CM', 'Kai Havertz': 'ST', 'Ben White': 'RB', 'Myles Lewis-Skelly': 'LB', 'Hugo Ekitike': 'ST', 'Cody Gakpo': 'LW', 'Ibrahima Konaté': 'CB',
+    'Trent Alexander-Arnold': 'RB', 'Éder Militão': 'CB', 'Antonio Rüdiger': 'CB', 'Dean Huijsen': 'CB', 'Frenkie de Jong': 'CM', 'Ronald Araújo': 'CB', 'Jules Koundé': 'RB', 'Alejandro Balde': 'LB',
+    'Dani Olmo': 'AM', 'Gavi': 'CM', 'Antoine Griezmann': 'ST', 'Julián Álvarez': 'ST', 'Koke': 'CM', 'Jan Oblak': 'GK', 'Leroy Sané': 'RW', 'Serge Gnabry': 'RW', 'Kingsley Coman': 'LW',
+    'Leon Goretzka': 'CM', 'Florian Neuhaus': 'CM', 'Serhou Guirassy': 'ST', 'Julian Brandt': 'AM', 'Nico Schlotterbeck': 'CB', 'Désiré Doué': 'RW', 'Bradley Barcola': 'LW', 'João Neves': 'CM',
+    'Warren Zaïre-Emery': 'CM', 'Hakan Çalhanoğlu': 'DM', 'Marcus Thuram': 'ST', 'Denzel Dumfries': 'RB', 'Dušan Vlahović': 'ST', 'Kenan Yıldız': 'LW', 'Bremer': 'CB', 'Scott McTominay': 'CM',
+    'Kevin De Bruyne': 'AM', 'Kostas Tsimikas': 'LB', 'Conor Bradley': 'RB', 'Joe Gomez': 'CB', 'Curtis Jones': 'CM', 'Federico Chiesa': 'RW', 'Wataru Endo': 'DM', 'Romelu Lukaku': 'ST', 'Stanislav Lobotka': 'DM', 'Giovanni Di Lorenzo': 'RB', 'Ademola Lookman': 'LW', 'Mateo Retegui': 'ST', 'Luka Modrić': 'CM',
+    'Yoane Wissa': 'ST', 'Nick Woltemade': 'ST', 'Jarell Quansah': 'CB', 'Dan Burn': 'CB', 'Tino Livramento': 'RB', 'Lewis Hall': 'LB', 'Joelinton': 'CM', 'Harvey Barnes': 'LW',
+    'Pedro Porro': 'RB', 'Destiny Udogie': 'LB', 'Cristian Romero': 'CB', 'Micky van de Ven': 'CB', 'James Maddison': 'AM', 'Dejan Kulusevski': 'RW', 'Dominic Solanke': 'ST', 'Xavi Simons': 'AM',
+    'Mohammed Kudus ': 'RW', 'Richarlison': 'ST', 'Pape Matar Sarr': 'CM', 'João Palhinha': 'DM', 'Rodrigo Bentancur': 'CM', 'Lucas Paquetá': 'AM', 'Tomáš Souček': 'CM',
+    'Murillo': 'CB', 'Morgan Gibbs-White': 'AM', 'Elliot Anderson': 'CM', 'Callum Hudson-Odoi': 'LW', 'Chris Wood': 'ST', 'Dango Ouattara': 'RW', 'Igor Thiago': 'ST', 'Kevin Schade': 'LW',
+    'Carlos Baleba': 'DM', 'Kaoru Mitoma': 'LW', 'Danny Welbeck': 'ST', 'Georginio Rutter': 'AM', 'Yankuba Minteh': 'RW', 'Pervis Estupiñán': 'LB', 'Adam Wharton': 'DM', 'Marc Guéhi': 'CB',
+    'Daniel Muñoz': 'RB', 'Tyrick Mitchell': 'LB', 'Ismaïla Sarr': 'RW', 'Jack Grealish': 'LW', 'Iliman Ndiaye': 'LW', 'Jordan Pickford': 'GK', 'James Garner': 'CM', 'Dwight McNeil': 'LM',
+    'Alisson': 'GK', 'David Raya': 'GK', 'Gianluigi Donnarumma': 'GK', 'Thibaut Courtois': 'GK', 'Manuel Neuer': 'GK', 'Robert Sánchez': 'GK', 'Emiliano Martínez': 'GK', 'Nick Pope': 'GK',
+    'Guglielmo Vicario': 'GK', 'André Onana': 'GK', 'Senne Lammens': 'GK', 'Marc-André ter Stegen': 'GK', 'Yann Sommer': 'GK', 'Mike Maignan': 'GK', 'Gregor Kobel': 'GK' };
+  function roleScores(p) {
+    var k = function (x) { return skill(p, x); };
+    return { fb: (k('pc') + k('at')) / 2 - (k('df') + k('tk')) / 2, dm: (k('tk') + k('df')) / 2 - (k('at') + k('sh')) / 2, pace: k('pc') - p.r, fin: k('sh') - k('pa') };
+  }
+  // one player on his own (academy kids, generated players)
+  function roleFor(p) {
+    if (KNOWN_ROLES[p.n]) return KNOWN_ROLES[p.n];
+    var sc = roleScores(p), side = Math.random() < 0.5 ? 'L' : 'R';
+    if (p.p === 'G') return 'GK';
+    if (p.p === 'D') return sc.fb > 2 && Math.random() < 0.7 ? side + 'B' : Math.random() < 0.3 ? side + 'B' : 'CB';
+    if (p.p === 'M') return sc.dm > 6 ? 'DM' : sc.dm < -6 ? 'AM' : sc.pace > 4 ? side + 'M' : pick(['CM', 'CM', 'DM', 'AM', side + 'M']);
+    return sc.pace > 4 && sc.fin < 4 ? side + 'W' : Math.random() < 0.25 ? side + 'W' : 'ST';
+  }
+  // a whole squad, so each club ends up with a sensible spread (two full-backs a side, wingers, a holding man...)
+  function assignRoles(c) {
+    var ps = c.squad.map(function (id) { return S.players[id]; });
+    var known = function (p) { if (KNOWN_ROLES[p.n] && ROLE_GROUP[KNOWN_ROLES[p.n]] === p.p) { p.sp = KNOWN_ROLES[p.n]; return true; } return false; };
+    ps.forEach(function (p) { p.sp = null; if (p.p === 'G') p.sp = 'GK'; else known(p); });
+    var free = function (g) { return ps.filter(function (p) { return p.p === g && !p.sp; }); };
+    var has = function (r) { return ps.filter(function (p) { return p.sp === r; }).length; };
+    // defenders: the most attacking ones become full-backs (shirt 2 = right, 3 = left when we know it)
+    var D = free('D').sort(function (a, b) { return roleScores(b).fb - roleScores(a).fb; });
+    var fbs = Math.max(0, Math.round(ps.filter(function (p) { return p.p === 'D'; }).length * 0.45) - has('LB') - has('RB'));
+    D.slice(0, fbs).forEach(function (p) {
+      if (p.num === 2) p.sp = 'RB'; else if (p.num === 3) p.sp = 'LB';
+      else p.sp = has('LB') < has('RB') ? 'LB' : has('RB') < has('LB') ? 'RB' : (Math.random() < 0.5 ? 'LB' : 'RB');
+    });
+    free('D').forEach(function (p) { p.sp = 'CB'; });
+    // midfielders: holding, attacking, wide and central
+    var M = free('M'), nM = ps.filter(function (p) { return p.p === 'M'; }).length;
+    M.sort(function (a, b) { return roleScores(b).dm - roleScores(a).dm; });
+    M.slice(0, Math.max(0, Math.round(nM * 0.22) - has('DM'))).forEach(function (p) { p.sp = 'DM'; });
+    free('M').sort(function (a, b) { return roleScores(a).dm - roleScores(b).dm; }).slice(0, Math.max(0, Math.round(nM * 0.2) - has('AM'))).forEach(function (p) { p.sp = 'AM'; });
+    free('M').sort(function (a, b) { return roleScores(b).pace - roleScores(a).pace; }).slice(0, Math.max(0, Math.round(nM * 0.3) - has('LM') - has('RM')))
+      .forEach(function (p) { p.sp = has('LM') <= has('RM') ? 'LM' : 'RM'; });
+    free('M').forEach(function (p) { p.sp = 'CM'; });
+    // forwards: quick ones go wide
+    var F = free('F'), nF = ps.filter(function (p) { return p.p === 'F'; }).length;
+    F.sort(function (a, b) { return (roleScores(b).pace - roleScores(b).fin) - (roleScores(a).pace - roleScores(a).fin); })
+      .slice(0, Math.max(0, Math.round(nF * 0.4) - has('LW') - has('RW'))).forEach(function (p) { p.sp = has('LW') <= has('RW') ? 'LW' : 'RW'; });
+    free('F').forEach(function (p) { p.sp = 'ST'; });
+  }
+  // How well a player fits a role: 1 = natural; nearby roles cost a little, far ones a lot
+  function roleFit(p, role) {
+    var mine = p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p];
+    if (!role || mine === role) return 1;
+    if (mine === 'GK' || role === 'GK') return 0.4;
+    var a = ROLE_SPOT[mine], b = ROLE_SPOT[role];
+    var f = 1 - 0.045 * Math.abs(a[0] - b[0]) - (a[1] !== b[1] ? (a[1] && b[1] ? 0.07 : 0.05) : 0);
+    return Math.max(0.6, f);
+  }
+  // Put a set of players into a formation's slots so the team is as strong as possible:
+  // a greedy first go, then swap any two players while that makes the team better
+  function arrange(ids, f) {
+    var slots = slotList(f), roles = roleList(f), left = ids.slice(), out = [];
+    var v = function (id, i) { return eff(S.players[id], slots[i], roles[i]); };
+    var order = slots.map(function (x, i) { return i; }).sort(function (a, b) { var w = function (i) { return roles[i] === 'GK' ? 0 : roles[i] === 'CB' || roles[i] === 'CM' || roles[i] === 'ST' ? 2 : 1; }; return w(a) - w(b); });
+    order.forEach(function (i) {
+      var best = null, bv = -1;
+      left.forEach(function (id) { var x = v(id, i); if (x > bv) { bv = x; best = id; } });
+      if (best != null) { out[i] = best; left.splice(left.indexOf(best), 1); }
+    });
+    slots.forEach(function (x, i) { if (out[i] == null && left.length) out[i] = left.shift(); });
+    for (var pass = 0, better = true; better && pass < 20; pass++) {
+      better = false;
+      for (var a = 0; a < out.length; a++) for (var b = a + 1; b < out.length; b++) {
+        if (out[a] == null || out[b] == null) continue;
+        if (v(out[b], a) + v(out[a], b) > v(out[a], a) + v(out[b], b) + 0.01) { var t = out[a]; out[a] = out[b]; out[b] = t; better = true; }
+      }
+    }
+    return out.filter(function (id) { return id != null; });
+  }
   function makeSquad(club, nat) {
     if (realSquad(club, nat)) return;
     var s = club.str;
@@ -137,6 +242,7 @@ var G = (function () {
       S.leagues[ld.id] = lg;
     });
     startSeason();
+    S.clubs.forEach(assignRoles);
     return S;
   }
 
@@ -202,19 +308,32 @@ var G = (function () {
   }
 
   // ---------- teams ----------
-  var FORMATIONS = { '4-4-2': [1, 4, 4, 2], '4-3-3': [1, 4, 3, 3], '4-5-1': [1, 4, 5, 1], '3-5-2': [1, 3, 5, 2], '5-3-2': [1, 5, 3, 2], '3-4-3': [1, 3, 4, 3] };
+  var FORMATIONS = { '4-4-2': [1, 4, 4, 2], '4-3-3': [1, 4, 3, 3], '4-5-1': [1, 4, 5, 1], '4-2-3-1': [1, 4, 5, 1], '3-5-2': [1, 3, 5, 2], '5-3-2': [1, 5, 3, 2], '3-4-3': [1, 3, 4, 3] };
+  // the role of each slot, in slot order (left to right within each line)
+  var ROLES = { '4-4-2': ['GK', 'LB', 'CB', 'CB', 'RB', 'LM', 'CM', 'CM', 'RM', 'ST', 'ST'],
+    '4-3-3': ['GK', 'LB', 'CB', 'CB', 'RB', 'CM', 'DM', 'CM', 'LW', 'ST', 'RW'],
+    '4-5-1': ['GK', 'LB', 'CB', 'CB', 'RB', 'LM', 'CM', 'DM', 'CM', 'RM', 'ST'],
+    '4-2-3-1': ['GK', 'LB', 'CB', 'CB', 'RB', 'LM', 'DM', 'AM', 'DM', 'RM', 'ST'],
+    '3-5-2': ['GK', 'CB', 'CB', 'CB', 'LM', 'CM', 'DM', 'CM', 'RM', 'ST', 'ST'],
+    '5-3-2': ['GK', 'LB', 'CB', 'CB', 'CB', 'RB', 'CM', 'DM', 'CM', 'ST', 'ST'],
+    '3-4-3': ['GK', 'CB', 'CB', 'CB', 'LM', 'CM', 'CM', 'RM', 'LW', 'ST', 'RW'] };
+  function roleList(f) { return (ROLES[f] || ROLES['4-4-2']).slice(); }
   // Ability adjusted for fitness: a tired star is worth less than a fresh squad player
   function fitF(p) { return 0.6 + 0.4 * (p.fit == null ? 100 : p.fit) / 100; }
   function formRating(p) { return p.r * fitF(p); }
   function available(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj <= 0 && !(p.ban > 0); }); }
   function autoXI(c, f) {
-    var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], pos = ['G', 'D', 'M', 'F'], xi = [], used = {};
-    var av = available(c).sort(function (a, b) { return formRating(b) - formRating(a); });
-    pos.forEach(function (ps, i) {
-      av.filter(function (p) { return p.p === ps && !used[p.id]; }).slice(0, need[i]).forEach(function (p) { xi.push(p.id); used[p.id] = 1; });
+    f = f || c.formation;
+    var slots = slotList(f), roles = roleList(f), xi = [], used = {};
+    var av = available(c);
+    // pick the best player for each slot, filling the hardest-to-fill roles first
+    var order = slots.map(function (s, i) { return i; }).sort(function (a, b) { return 'GDFM'.indexOf(slots[a]) - 'GDFM'.indexOf(slots[b]) || (roles[a] === 'CB' || roles[a] === 'CM' || roles[a] === 'ST' ? 1 : 0) - (roles[b] === 'CB' || roles[b] === 'CM' || roles[b] === 'ST' ? 1 : 0); });
+    order.forEach(function (i) {
+      var best = null, bv = -1;
+      av.forEach(function (p) { if (used[p.id]) return; var v = eff(p, slots[i], roles[i]) * fitF(p); if (v > bv) { bv = v; best = p; } });
+      if (best) { xi[i] = best.id; used[best.id] = 1; }
     });
-    av.forEach(function (p) { if (xi.length < 11 && !used[p.id]) { xi.push(p.id); used[p.id] = 1; } });
-    return xi;
+    return arrange(xi.filter(function (id) { return id != null; }), f);
   }
   function slotList(f) {
     var need = FORMATIONS[f] || FORMATIONS['4-4-2'], slots = [];
@@ -239,21 +358,26 @@ var G = (function () {
     var out = c.xi.map(function (id) { var p = S.players[id]; return p && p.c === c.id && p.inj <= 0 && !(p.ban > 0) ? id : null; });
     out.forEach(function (id) { if (id != null) used[id] = 1; });
     var av = available(c).sort(function (a, b) { return b.r - a.r; });
+    var roles = roleList(c.formation);
     return out.map(function (id, i) {
       if (id != null) return id;
-      var p = av.filter(function (q) { return !used[q.id] && q.p === slots[i]; })[0] || av.filter(function (q) { return !used[q.id]; })[0];
+      var p = av.filter(function (q) { return !used[q.id]; }).sort(function (a, b) { return eff(b, slots[i], roles[i]) - eff(a, slots[i], roles[i]); })[0];
       if (!p) return null;
       used[p.id] = 1; return p.id;
     }).filter(function (id) { return id != null; });
   }
   // Players out of position play worse; strength is the average effective rating
-  function eff(p, slot) { return p.p === slot ? p.r : (p.p === 'G' || slot === 'G') ? p.r * 0.4 : p.r * 0.85; }
+  function eff(p, slot, role) {
+    if (role) return p.r * roleFit(p, role);
+    return p.p === slot ? p.r : (p.p === 'G' || slot === 'G') ? p.r * 0.4 : p.r * 0.85;
+  }
   function strength(c, xi, f) {
     xi = xi || lineup(c);
     var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], slots = [];
     ['G', 'D', 'M', 'F'].forEach(function (s, i) { for (var k = 0; k < need[i]; k++) slots.push(s); });
     var tot = 0;
-    xi.forEach(function (id, i) { var p = S.players[id]; tot += eff(p, slots[i] || 'M') * fitF(p); });
+    var roles = roleList(f || c.formation);
+    xi.forEach(function (id, i) { var p = S.players[id]; tot += eff(p, slots[i] || 'M', roles[i]) * fitF(p); });
     return tot / 11 - (11 - xi.length) * 4;
   }
   function wageBill(c) { return c.squad.reduce(function (t, id) { return t + wage(S.players[id]); }, 0); }
@@ -856,6 +980,7 @@ var G = (function () {
       if (x && x.clubs && x.v >= 2) {
         S = x;
         Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); if (!p.at) p.at = makeSkills(p.p); if (p.fit == null) p.fit = 100; });
+        S.clubs.forEach(function (c) { if (c.squad.some(function (id) { return S.players[id] && !S.players[id].sp; })) assignRoles(c); });
         return true;
       }
     } catch (e) {}
@@ -867,7 +992,8 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, formRating: formRating, benchFor: benchFor, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
+    lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
+    posOf: function (p) { return p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p]; }, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,

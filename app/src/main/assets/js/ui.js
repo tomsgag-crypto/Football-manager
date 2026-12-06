@@ -149,7 +149,7 @@ var UI = (function () {
     var most = pool.reduce(function (a, p) { return Math.max(a, p.rn || 0); }, 0), minGames = o.mine ? 1 : Math.max(1, Math.round(most * 0.4));
     function row(p, i, val, cls) {
       return h('div', { 'class': 'item' + (p.c === S.user ? ' me' : ''), onclick: function () { go('player', p.id); } }, h('span', { 'class': 'dim', style: 'width:1.6em' }, i + 1),
-        h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · ' + (p.rn || 0) + ' GAMES')),
+        h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · ' + (p.rn || 0) + ' GAMES')),
         h('span', { 'class': 'num ' + cls, style: 'font-size:1.3em' }, val));
     }
     var scorers = pool.filter(function (p) { return p.g > 0; }).sort(function (a, b) { return b.g - a.g || (a.rn || 0) - (b.rn || 0); }).slice(0, 20);
@@ -249,7 +249,7 @@ var UI = (function () {
         h('span', { 'class': 'dim' }, ' (' + club(a.res.hx.indexOf(a.res.mom.id) >= 0 ? f.h : f.a).name + ')')) : null,
       a.res.mr ? h('div', { 'class': 'list small' }, h('div', { 'class': 'c small' }, 'YOUR PLAYERS · MATCH RATING · FITNESS NOW'),
         (home ? a.res.hx : a.res.ax).map(function (id) { return plr(id); }).filter(Boolean).sort(function (x, y) { return a.res.mr[y.id] - a.res.mr[x.id]; }).map(function (p) {
-          return h('div', { 'class': 'item' }, h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+          return h('div', { 'class': 'item' }, h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
             h('span', { 'class': 'cf ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num cr ' + mrCls(a.res.mr[p.id]) }, a.res.mr[p.id].toFixed(1)));
         })) : null,
       btn('CONTINUE ►', function () {
@@ -285,6 +285,8 @@ var UI = (function () {
     add(h('div', { 'class': 'row-btns' }, btn('TABLE', function () { replace('table', lg.id); }, 'alt'), btn('CONTINUE ►', function () { reset('hub'); }, 'go')));
   };
 
+  var ROLE_NAME = { GK: 'GOALKEEPER', LB: 'LEFT BACK', CB: 'CENTRE BACK', RB: 'RIGHT BACK', DM: 'DEFENSIVE MIDFIELD', CM: 'CENTRAL MIDFIELD', AM: 'ATTACKING MIDFIELD',
+    LM: 'LEFT MIDFIELD', RM: 'RIGHT MIDFIELD', LW: 'LEFT WING', ST: 'STRIKER', RW: 'RIGHT WING' };
   function fitOf(p) { return p.fit == null ? 100 : Math.round(p.fit); }
   function fitCls(f) { return f >= 85 ? 'g' : f >= 65 ? 'y' : 'r'; }
   function mrCls(v) { return v >= 7.5 ? 'g' : v >= 6.5 ? 'w' : v >= 5.8 ? 'y' : 'r'; }
@@ -309,15 +311,7 @@ var UI = (function () {
       area,
       h('div', { 'class': 'row-btns' }, btn('DONE', back, 'go')));
     // keep the same players but put each in the best slot for the new shape
-    function fitToSlots(ids) {
-      var slots = G.slotList(c.formation), left = ids.slice(), out = [];
-      slots.forEach(function (s, i) {
-        var b = left.filter(function (id) { return plr(id).p === s; }).sort(function (a, b2) { return plr(b2).r - plr(a).r; })[0];
-        if (b != null) { out[i] = b; left.splice(left.indexOf(b), 1); }
-      });
-      slots.forEach(function (s, i) { if (out[i] == null) out[i] = left.shift(); });
-      return out;
-    }
+    function fitToSlots(ids) { return G.arrange(ids, c.formation); }
     function swap(a, b) {
       if (a === b) return;
       var ia = c.xi.indexOf(a), ib = c.xi.indexOf(b);
@@ -351,22 +345,25 @@ var UI = (function () {
       style.appendChild(tacticChips(c.ment || 0, c.pass || 'mixed', function (mt, ps) { if (mt != null) c.ment = mt; if (ps) c.pass = ps; autosave(); draw(); }));
       style.appendChild(h('div', { 'class': 'small dim c' }, ({ '-1': 'DEFEND: SIT DEEP, HARDER TO SCORE AGAINST, FEWER CHANCES.', '0': 'BALANCED: NO RISKS EITHER WAY.', '1': 'ATTACK: MORE SHOTS AND GOALS, BUT LEAKIER AND MORE TIRING.' })[c.ment || 0] + ' ' +
         ({ short: 'POSSESSION: SAFE SHORT PASSES.', mixed: 'MIXED: A BIT OF EVERYTHING.', long: 'LONG BALL: QUICK BALLS FORWARD, SUITS FAST STRIKERS.' })[c.pass || 'mixed']));
-      var slots = G.slotList(c.formation), lineX = { G: 9, D: 28, M: 51, F: 75 }, cnt = {}, idx = {};
-      slots.forEach(function (s) { cnt[s] = (cnt[s] || 0) + 1; });
+      var slots = G.slotList(c.formation), roles = G.roleList(c.formation), lineX = { G: 9, D: 28, M: 51, F: 75 }, cnt = {}, idx = {};
+      var RDX = { DM: -8, AM: 9, LM: 4, RM: 4, LW: -3, RW: -3 };
+      slots.forEach(function (s, i) { if ('LR'.indexOf(roles[i][0]) < 0) cnt[s] = (cnt[s] || 0) + 1; });
       board.innerHTML = '';
       board.appendChild(h('div', { 'class': 'bline half' })); board.appendChild(h('div', { 'class': 'bline box' }));
       var tot = 0;
       c.xi.forEach(function (id, i) {
-        var s = slots[i], p = plr(id); idx[s] = (idx[s] || 0) + 1;
-        var along = lineX[s] + (s === 'M' && cnt.M >= 4 && (idx.M === 1 || idx.M === cnt.M) ? 5 : 0), across = 100 * idx[s] / (cnt[s] + 1);
-        var r = Math.round(G.eff(p, s)); tot += r;
-        board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (p.p !== s ? ' off' : ''), 'data-pid': id,
+        var s = slots[i], ro = roles[i], p = plr(id), across;
+        var along = lineX[s] + (RDX[ro] || 0);
+        if (ro[0] === 'L' && ro !== 'LB' || ro === 'LB') across = 11; else if (ro[0] === 'R') across = 89;
+        else { idx[s] = (idx[s] || 0) + 1; across = cnt[s] === 1 ? 50 : (cnt[s] > 2 ? 28 : 36) + (cnt[s] > 2 ? 44 : 28) * (idx[s] - 1) / (cnt[s] - 1); }
+        var r = Math.round(G.eff(p, s, ro)); tot += r;
+        board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (G.roleFit(p, ro) < 0.97 ? ' off' : ''), 'data-pid': id,
             style: '--along:' + along + '%;--across:' + across + '%' },
-          h('span', { 'class': 'pos' + s }, s), h('span', { 'class': 'tn' }, surname(p.n) || p.n),
+          h('span', { 'class': 'pos' + s }, ro + (G.posOf(p) !== ro ? ' (' + G.posOf(p) + ')' : '')), h('span', { 'class': 'tn' }, surname(p.n) || p.n),
           h('span', { 'class': 'ta' }, h('b', null, r), ' ', h('i', null, p.a + 'Y'), fitOf(p) < 100 ? h('i', { 'class': fitCls(fitOf(p)) }, ' ' + fitOf(p) + '%') : null)));
       });
       info.className = 'small c';
-      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION.';
+      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
       // substitutes' bench: your picks (B), with the assistant filling any empty places
       c.bench = (c.bench || []).filter(function (id) { var p = plr(id); return p && p.c === c.id && c.xi.indexOf(id) < 0; });
       var shown = G.benchFor(c, c.xi);
@@ -376,7 +373,7 @@ var UI = (function () {
       shown.forEach(function (id) {
         var p = plr(id), picked = c.bench.indexOf(id) >= 0;
         benchBox.appendChild(h('div', { 'class': 'item' + (sel === id ? ' sel' : ''), 'data-pid': id },
-          h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)')),
+          h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)')),
           h('span', { 'class': 'small dim' }, p.a + 'Y'), h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
           h('button', { 'class': 'mini alt', 'data-bench': id, onclick: function () { if (picked) c.bench.splice(c.bench.indexOf(id), 1); else { c.bench = shown.filter(function (x) { return x !== id; }); } autosave(); draw(); } }, '−')));
       });
@@ -385,7 +382,7 @@ var UI = (function () {
         .sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; })
         .forEach(function (p) {
           side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
-            h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+            h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
             h('span', { 'class': 'small dim' }, p.a + 'Y'),
             p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : p.ban > 0 ? h('span', { 'class': 'r small' }, 'BAN') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
             p.inj > 0 || p.ban > 0 ? null : h('button', { 'class': 'mini alt', 'data-bench': p.id, onclick: function () {
@@ -704,7 +701,7 @@ var UI = (function () {
         var l = h('div', { 'class': 'list small' }, h('div', { 'class': 'w' }, swatch(KIT[tm.side]), ' ' + tm.club.name));
         Object.keys(tm.mr).map(Number).sort(function (a, b) { return tm.mr[b] - tm.mr[a]; }).forEach(function (id) {
           var p = m.P(id), on = tm.on.indexOf(id) >= 0;
-          l.appendChild(h('div', { 'class': 'item' + (on ? '' : ' dim') }, h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n,
+          l.appendChild(h('div', { 'class': 'item' + (on ? '' : ' dim') }, h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n,
             tm.yel[id] ? h('span', { 'class': 'ycard' }) : null, tm.sentOff[id] ? h('span', { 'class': 'rcard' }) : null, !on && !tm.sentOff[id] ? h('span', { 'class': 'dim' }, ' (OFF)') : null),
             h('span', { 'class': 'num ' + mrCls(tm.mr[id]) }, tm.mr[id].toFixed(1))));
         });
@@ -737,7 +734,7 @@ var UI = (function () {
             else selOut = id;
             drawPanel();
           } },
-          h('span', { 'class': 'pos pos' + ut.slots[i] }, ut.slots[i]), h('span', { 'class': 'grow' }, p.n),
+          h('span', { 'class': 'pos pos' + ut.slots[i] }, ut.roles[i]), h('span', { 'class': 'grow' }, p.n, G.posOf(p) !== ut.roles[i] ? h('span', { 'class': 'small dim' }, ' (' + G.posOf(p) + ')') : null),
           ut.injured[id] ? h('span', { 'class': 'r small cf' }, 'INJ') : h('span', { 'class': 'small cf ' + fitCls(f) }, f + '%'),
           h('span', { 'class': 'num cr ' + mrCls(ut.mr[id]) }, ut.mr[id].toFixed(1))));
       });
@@ -747,7 +744,7 @@ var UI = (function () {
       ut.bench.forEach(function (id) {
         var p = m.P(id);
         benchL.appendChild(h('div', { 'class': 'item' + (selIn === id ? ' sel' : ''), onclick: function () { selIn = id; drawPanel(); } },
-          h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+          h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
           h('span', { 'class': 'small ca' }, p.a), h('span', { 'class': 'small cf ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num cr w' }, p.r)));
       });
       cols.appendChild(onL); cols.appendChild(benchL); panel.appendChild(cols);
@@ -789,7 +786,7 @@ var UI = (function () {
       var tags = [];
       if (xi.indexOf(p.id) >= 0) tags.push(h('span', { 'class': 'y' }, '★ '));
       tb.appendChild(h('tr', { onclick: function () { go('player', p.id); } },
-        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.2em' }, p.p), tags, (surname(p.n) ? p.n.split(' ')[0][0] + '. ' + surname(p.n) : p.n),
+        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.7em' }, G.posOf(p)), tags, (surname(p.n) ? p.n.split(' ')[0][0] + '. ' + surname(p.n) : p.n),
           p.inj > 0 ? h('span', { 'class': 'r' }, ' +' + p.inj) : null,
           G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o' }, ' ◷') : null),
         cols.map(function (k) {
@@ -906,7 +903,7 @@ var UI = (function () {
     var msg = h('div', { 'class': 'box', style: 'display:none' });
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
-      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
+      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p] + ' · ' + ROLE_NAME[G.posOf(p)], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
         row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
         row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
         row('APPEARANCES', p.ap), row('GOALS', p.g),
@@ -971,7 +968,7 @@ var UI = (function () {
           autosave(); replace('transfers', 'offers');
         }, 'go');
         var rej = btn('NO', function (e) { e.stopPropagation(); S.offers = S.offers.filter(function (x) { return x !== o; }); autosave(); replace('transfers', 'offers'); }, 'alt');
-        return h('div', { 'class': 'item offer', onclick: function () { go('player', o.pid); } }, h('span', { 'class': 'pos pos' + p.p }, p.p),
+        return h('div', { 'class': 'item offer', onclick: function () { go('player', o.pid); } }, h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)),
           h('span', { 'class': 'grow' }, p.n + ' (' + p.a + ', ' + p.r + ')', h('br'), h('span', { 'class': 'small dim' }, club(o.club).name + ' OFFER '), h('span', { 'class': 'small y' }, money(o.fee))),
           acc, rej);
       })), h('div', { 'class': 'small dim' }, 'TAP ACCEPT TWICE TO SELL · TAP A PLAYER FOR DETAILS'));
@@ -1023,7 +1020,7 @@ var UI = (function () {
     list.sort(sorts[f.sort] || sorts.r);
     add(h('div', { 'class': 'bar small c' }, h('span', null, list.length + ' FOUND · TAP TO BID · RED PRICE = OVER BUDGET'), h('span', null, f.skill ? SK[f.skill].slice(0, 3) + ' · RATING' : 'RATING')));
     add(h('div', { 'class': 'list' }, list.slice(0, 60).map(function (p) {
-      return h('div', { 'class': 'item', onclick: function () { go('player', p.id); } }, h('span', { 'class': 'pos pos' + p.p }, p.p),
+      return h('div', { 'class': 'item', onclick: function () { go('player', p.id); } }, h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)),
         h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, p.a + 'Y · ' + club(p.c).name + ' · '), h('span', { 'class': 'small ' + (p._ask <= me.budget ? 'y' : 'r') }, money(p._ask))),
         f.skill ? h('span', { 'class': 'num c', style: 'margin-right:.6em' }, G.skill(p, f.skill)) : null,
         h('span', { 'class': 'num w', style: 'font-size:1.3em' }, p.r));

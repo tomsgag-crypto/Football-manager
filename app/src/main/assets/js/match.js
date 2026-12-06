@@ -1,7 +1,7 @@
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
 // so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
-var K = { goal: 0.09, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
+var K = { goal: 0.078, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
 
@@ -46,34 +46,40 @@ LiveMatch.prototype = {
 
   // Put the players on the pitch into formation slots (GK, defenders, midfielders, forwards)
   assign: function (t, keepOrder) {
-    var self = this, left = t.on.slice(), slots = this.slotsFor(t), out = [];
+    var self = this, left = t.on.slice(), sr = this.slotsFor(t), slots = sr.slots, roles = sr.roles, out = [];
     if (keepOrder) { out = t.on.slice(); left = []; }       // the manager's own arrangement
-    else slots.forEach(function (s, i) {                       // natural positions, best first
-      var best = left.filter(function (id) { return self.P(id).p === s; }).sort(function (a, b) { return self.P(b).r - self.P(a).r; })[0];
-      if (best != null) { out[i] = best; left.splice(left.indexOf(best), 1); }
-    });
+    else {
+      // best fit for each role (if a man down, the formation has fewer slots)
+      out = G.arrange(left, t.formation).slice(0, slots.length);
+      var arrSlots = G.slotList(t.formation);
+      if (t.reds) { out = []; var pool = left.slice(); slots.forEach(function (s, i) { var b = pool.slice().sort(function (x, y) { return G.eff(self.P(y), s, roles[i]) - G.eff(self.P(x), s, roles[i]); })[0]; if (b != null) { out[i] = b; pool.splice(pool.indexOf(b), 1); } }); }
+      left = left.filter(function (id) { return out.indexOf(id) < 0; });
+    }
     slots.forEach(function (s, i) { if (out[i] == null) out[i] = left.shift(); });
-    t.on = out; t.slots = slots;
+    t.on = out.filter(function (id) { return id != null; }); t.slots = slots.slice(0, t.on.length); t.roles = roles.slice(0, t.on.length);
     // base positions (home side attacks to the right); attacking sides push up, defensive ones drop off
-    var push = t.ment * 2, lineX = { G: 4, D: 22 + push, M: 42 + push, F: 62 + push }, counts = {}, idx = {};
-    slots.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
-    t.base = slots.map(function (s) {
-      idx[s] = (idx[s] || 0) + 1;
-      var y = 64 * idx[s] / (counts[s] + 1), x = lineX[s];
-      if (s === 'G') y = 32;
-      if (s === 'M' && counts.M >= 4 && (idx.M === 1 || idx.M === counts.M)) x += 4;    // wide men push on
-      return { x: t.side ? 100 - x : x, y: y };
+    var push = t.ment * 2, lineX = { G: 4, D: 22 + push, M: 42 + push, F: 62 + push };
+    var ROLE_DX = { DM: -6, AM: 8, LM: 4, RM: 4, LW: -2, RW: -2, LB: 2, RB: 2 };
+    var centre = {}, cidx = {};
+    roles.forEach(function (r, i) { if ('LR'.indexOf(r[0]) < 0 && r !== 'GK') centre[slots[i]] = (centre[slots[i]] || 0) + 1; });
+    t.base = t.slots.map(function (s, i) {
+      var r = t.roles[i], x = lineX[s] + (ROLE_DX[r] || 0), y;
+      if (r === 'GK') y = 32;
+      else if (r[0] === 'L' && r !== 'LB' || r === 'LB') y = s === 'D' ? 8 : 6;
+      else if (r[0] === 'R') y = s === 'D' ? 56 : 58;
+      else { cidx[s] = (cidx[s] || 0) + 1; var n = centre[s], lo = n > 2 ? 14 : 20, hi = 64 - lo; y = n === 1 ? 32 : lo + (hi - lo) * (cidx[s] - 1) / (n - 1); }
+      return { x: t.side ? 100 - x : x, y: t.side ? 64 - y : y };
     });
   },
-  // Formation slots, minus one for each player sent off (lose a forward first, then a midfielder)
+  // Formation slots and roles, minus one for each player sent off (lose a forward first, then a midfielder)
   slotsFor: function (t) {
-    var s = G.slotList(t.formation).slice();
-    for (var r = 0; r < t.reds; r++) {
-      var cnt = function (k) { return s.filter(function (x) { return x === k; }).length; };
-      var k = cnt('F') > 1 ? 'F' : cnt('M') > 2 ? 'M' : cnt('F') ? 'F' : 'M';
-      s.splice(s.lastIndexOf(k), 1);
+    var s = G.slotList(t.formation).slice(), r = G.roleList(t.formation);
+    for (var k = 0; k < t.reds; k++) {
+      var cnt = function (x) { return s.filter(function (y) { return y === x; }).length; };
+      var g = cnt('F') > 1 ? 'F' : cnt('M') > 2 ? 'M' : cnt('F') ? 'F' : 'M', i = s.lastIndexOf(g);
+      s.splice(i, 1); r.splice(i, 1);
     }
-    return s;
+    return { slots: s, roles: r };
   },
   // Fitness right now: drains as he plays (faster when attacking, and for older legs)
   fit: function (t, id) {
@@ -83,14 +89,14 @@ LiveMatch.prototype = {
   // A player's working rating right now: ability in his slot, scaled by fitness, halved if injured
   rating: function (t, id) {
     var i = t.on.indexOf(id), p = this.P(id);
-    var r = G.eff(p, t.slots[i] || p.p) * (0.6 + 0.4 * this.fit(t, id) / 100);
+    var r = G.eff(p, t.slots[i] || p.p, t.roles && t.roles[i]) * (0.6 + 0.4 * this.fit(t, id) / 100);
     if (t.injured[id]) r *= 0.5;
     return Math.round(r);
   },
   // Match rating out of 10, from what he has done this game
   rate: function (t, id, d) { if (id == null || t.mr[id] == null) return; t.mr[id] = Math.max(3, Math.min(10, t.mr[id] + d)); },
   sk: function (t, id, k) {
-    var p = this.P(id), base = G.eff(p, t.slots[t.on.indexOf(id)] || p.p);
+    var i0 = t.on.indexOf(id), p = this.P(id), base = G.eff(p, t.slots[i0] || p.p, t.roles && t.roles[i0]);
     return G.skill(p, k) * (base > 0 ? this.rating(t, id) / base : 1);
   },
   // How much better or worse a skill is than the player's own rating (so skills shape the style, rating sets the level)
@@ -466,11 +472,11 @@ LiveMatch.prototype = {
     if (!inj && !due) return;
     var outId = inj != null ? inj : t.on.filter(function (id, i) { return t.slots[i] !== 'G'; })
       .sort(function (x, y) { return self.rating(t, x) - self.rating(t, y); })[0];
-    var slot = t.slots[t.on.indexOf(outId)];
-    var inId = t.bench.filter(function (id) { return self.P(id).p === slot; })[0];
-    if (inId == null) inId = t.bench.filter(function (id) { return self.P(id).p !== 'G'; })[0];
+    var slot = t.slots[t.on.indexOf(outId)], role = t.roles[t.on.indexOf(outId)];
+    var inId = t.bench.filter(function (id) { return (self.P(id).p === 'G') === (slot === 'G'); })
+      .sort(function (a, b) { return G.eff(self.P(b), slot, role) - G.eff(self.P(a), slot, role); })[0];
     if (inId == null) return;
-    var fresh = G.eff(this.P(inId), slot) * (0.6 + 0.4 * (this.P(inId).fit == null ? 100 : this.P(inId).fit) / 100);
+    var fresh = G.eff(this.P(inId), slot, t.roles[t.on.indexOf(outId)]) * (0.6 + 0.4 * (this.P(inId).fit == null ? 100 : this.P(inId).fit) / 100);
     if (!inj && fresh <= this.rating(t, outId)) return;
     this.sub(t, outId, inId);
   },
