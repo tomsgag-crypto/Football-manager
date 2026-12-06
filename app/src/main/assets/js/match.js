@@ -1,7 +1,7 @@
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
 // so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
-var K = { goal: 0.078, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
+var K = { goal: 0.083, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
 
@@ -123,16 +123,31 @@ LiveMatch.prototype = {
   },
   // Team shape follows the ball
   place: function () {
-    var b = this.ball;
+    var b = this.ball, a = this.action, self = this;
     this.teams.forEach(function (t) {
       var shift = (b.x - 50) * 0.42, ours = b.team === t.side, dir = t.side ? -1 : 1;
       var deep = ours ? Math.max(0, (t.side ? 100 - b.x : b.x) - 45) / 55 : 0;     // how far up the pitch the attack is
+      var back = !ours ? Math.max(0, (t.side ? b.x : 100 - b.x) - 50) / 50 : 0;   // how close the other lot are to our goal
+      // one midfielder at a time makes a late run into the box
+      if (ours && (t.runFor !== b.team + ':' + Math.floor(a / 6))) {
+        t.runFor = b.team + ':' + Math.floor(a / 6);
+        var mids = t.on.filter(function (id, i) { return t.slots[i] === 'M' && id !== b.carrier; });
+        t.runner = mids.length ? mids[Math.floor(Math.random() * mids.length)] : null;
+      }
       t.on.forEach(function (id, i) {
-        var base = t.base[i], gk = t.slots[i] === 'G', sl = t.slots[i];
-        var run = ours ? (sl === 'F' ? 6 + 10 * deep : sl === 'M' ? 2 + 6 * deep : 0) * (1 + 0.4 * t.ment) : 0;
+        var base = t.base[i], gk = t.slots[i] === 'G', sl = t.slots[i], ro = t.roles ? t.roles[i] : sl;
+        var run = 0;
+        if (ours) {
+          run = sl === 'F' ? 6 + 12 * deep : sl === 'M' ? 2 + (ro === 'AM' ? 12 : ro === 'DM' ? 2 : 8) * deep : (ro === 'LB' || ro === 'RB') ? 10 * deep : 0;
+          if (id === t.runner && deep > 0.3) run += 14 * deep;                                // the late run
+          run *= 1 + 0.4 * t.ment;
+        } else if (!gk) run = -(sl === 'F' ? 2 : sl === 'M' ? 6 : 3) * back;                // get back and defend
         var x = base.x + (gk ? shift * 0.08 : shift) + dir * run;
         var y = base.y + (gk ? (b.y - 32) * 0.15 : (b.y - base.y) * 0.18);
-        if (ours && sl === 'F' && deep > 0.4) y += (32 - y) * 0.35;                    // strikers attack the middle of the box
+        if (ours && (sl === 'F' || id === t.runner) && deep > 0.4) y += (32 - y) * 0.4;     // attack the middle of the box
+        if (!ours && !gk) y += (b.y - y) * 0.12 * back;                                      // squeeze towards the ball
+        // never quite still: everyone drifts and jockeys a little
+        if (!gk) { x += Math.sin(a * 0.45 + id * 1.7) * 2.2; y += Math.cos(a * 0.37 + id * 2.3) * 2.8; }
         t.pos[id] = { x: Math.max(1.5, Math.min(98.5, x)), y: Math.max(2, Math.min(62, y)) };
       });
     });
@@ -199,9 +214,19 @@ LiveMatch.prototype = {
     } else if (wantShot) {
       var type = !inBox ? 'long' : cross ? this.airType(att, carrier) : prog > 0.95 && Math.random() < 0.3 ? 'tapin' : 'box';
       // the ball often gets laid off to a midfielder arriving late, or a defender up for a set piece
-      var shooter = this.pickShooter(att, carrier, type), lay = shooter !== carrier ? carrier : null;
-      if (lay != null && Math.random() < 0.3) this.say(m, this.short(carrier) + ' LAYS IT OFF TO ' + this.short(shooter) + '...');
+      var shooter = this.pickShooter(att, carrier, type), lay = shooter !== carrier ? carrier : null, layFrom = null;
+      if (lay != null) {
+        // the ball is squared to the runner, who arrives in the box (or on the edge for a long shot)
+        var sp = att.pos[shooter], dirx = att.side ? -1 : 1;
+        var tx = type === 'long' ? (att.side ? 28 : 72) + (Math.random() - 0.5) * 6 : (att.side ? 10 : 90) - dirx * Math.random() * 6;
+        var ty = 32 + (Math.random() - 0.5) * (type === 'long' ? 24 : 18);
+        sp.x = tx; sp.y = ty; layFrom = { x: b.x, y: b.y };
+        this.ball.x = tx; this.ball.y = ty; this.ball.carrier = shooter;
+        from = { x: tx, y: ty };
+        this.say(m, this.short(carrier) + (type === 'long' ? ' LAYS IT BACK TO ' : ' SQUARES IT TO ') + this.short(shooter) + '...');
+      }
       out = this.shoot(att, def, shooter, type, from, m, { crosser: cross ? la.from : lay, prog: prog, sA: sA, sD: sD });
+      if (layFrom) out.layFrom = layFrom;
     } else {
       // Pass to a team-mate. Possession = short and safe; long ball = big forward balls, riskier
       var fwdW = att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : 12;
@@ -262,6 +287,7 @@ LiveMatch.prototype = {
   pickShooter: function (att, carrier, type) {
     var self = this, keep = type === 'long' ? 0.35 : type === 'tapin' ? 0.5 : type === 'header' ? 0.3 : 0.38;
     if (Math.random() < keep) return carrier;
+    if (att.runner != null && att.on.indexOf(att.runner) >= 0 && att.runner !== carrier && Math.random() < 0.5) return att.runner;
     var W = type === 'long' ? { F: 0.6, M: 1.4, D: 0.3 } : type === 'header' ? { F: 1, M: 0.5, D: 1.4 } : { F: 1, M: 1.05, D: 0.2 };
     var ids = att.on.filter(function (id, i) { return id !== carrier && att.slots[i] !== 'G' && !att.injured[id]; });
     if (!ids.length) return carrier;

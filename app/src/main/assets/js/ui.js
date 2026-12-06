@@ -609,6 +609,7 @@ var UI = (function () {
     }
     function doStep(t) {
       var out = m.step(); if (!out) return;
+      if (out.layFrom) lines.push({ kind: 'pass', from: out.layFrom, to: out.from, born: t });
       out.born = t; lines.push(out);
       flight = { from: out.from, to: out.to, start: t, end: t + (out.kind === 'dribble' ? 650 : 450) / speed };
       var dur = 0;
