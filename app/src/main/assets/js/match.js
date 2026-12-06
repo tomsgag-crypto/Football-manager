@@ -1,7 +1,10 @@
-var K = { goal: 0.2, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5 };   // match tuning
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
-// so subs, tiredness and injuries change what happens. The screen animates one action every 0.75s
+// so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
+var K = { goal: 0.2, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5 };   // match tuning
+var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
+var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
+
 function LiveMatch(hId, aId, userId) {
   var S = G.S, self = this;
   this.total = 160;
@@ -11,17 +14,22 @@ function LiveMatch(hId, aId, userId) {
   this.ev = [];
   this.log = [];
   this.userId = userId;
+  this.lastPass = [null, null];
+  var strs = [hId, aId].map(function (cid) { return G.strength(S.clubs[cid]); });
   this.teams = [hId, aId].map(function (cid, side) {
-    var c = S.clubs[cid], xi = G.lineup(c);
+    var c = S.clubs[cid], xi = G.lineup(c), user = cid === userId;
     var bench = G.available(c).filter(function (p) { return xi.indexOf(p.id) < 0; })
-      .sort(function (a, b) { return b.r - a.r; });
-    // keep a goalkeeper on the bench if there is one
-    var gk = bench.filter(function (p) { return p.p === 'G'; })[0];
+      .sort(function (a, b) { return G.formRating(b) - G.formRating(a); });
+    var gk = bench.filter(function (p) { return p.p === 'G'; })[0];       // keep a keeper on the bench
     var bb = bench.filter(function (p) { return p !== gk; }).slice(0, gk ? 6 : 7);
     if (gk) bb.unshift(gk);
+    // computer managers pick a style: go for it against weaker sides, sit back against stronger ones
+    var gap = strs[side] - strs[1 - side];
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
-      subsLeft: 3, played: {}, start: {}, injured: {}, pos: {}, user: cid === userId };
-    xi.forEach(function (id) { t.played[id] = 1; t.start[id] = 0; });
+      subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user,
+      ment: user ? (c.ment || 0) : (gap > 4 ? 1 : gap < -4 ? -1 : 0),
+      pass: user ? (c.pass || 'mixed') : ['mixed', 'mixed', 'short', 'long'][Math.floor(Math.random() * 4)] };
+    xi.forEach(function (id) { self.enter(t, id); });
     self.assign(t, !!c.xi && xi.length === 11);
     return t;
   });
@@ -33,6 +41,10 @@ function LiveMatch(hId, aId, userId) {
 LiveMatch.prototype = {
   P: function (id) { return G.S.players[id]; },
   minute: function () { return Math.min(90, Math.floor(this.action * 90 / this.total) + 1); },
+  enter: function (t, id) {
+    var p = this.P(id);
+    t.played[id] = 1; t.start[id] = this.action; t.fit0[id] = p.fit == null ? 100 : p.fit; t.mr[id] = 6.0;
+  },
 
   // Put the players on the pitch into formation slots (GK, defenders, midfielders, forwards)
   assign: function (t, keepOrder) {
@@ -44,8 +56,8 @@ LiveMatch.prototype = {
     });
     slots.forEach(function (s, i) { if (out[i] == null) out[i] = left.shift(); });
     t.on = out; t.slots = slots;
-    // base positions (home side attacks to the right)
-    var lineX = { G: 4, D: 22, M: 42, F: 62 }, counts = {}, idx = {};
+    // base positions (home side attacks to the right); attacking sides push up, defensive ones drop off
+    var push = t.ment * 2, lineX = { G: 4, D: 22 + push, M: 42 + push, F: 62 + push }, counts = {}, idx = {};
     slots.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
     t.base = slots.map(function (s) {
       idx[s] = (idx[s] || 0) + 1;
@@ -54,16 +66,20 @@ LiveMatch.prototype = {
       return { x: t.side ? 100 - x : x, y: y };
     });
   },
-  // Current rating of a player: rating in his slot, minus tiredness, minus injury
+  // Fitness right now: drains as he plays (faster when attacking, and for older legs)
+  fit: function (t, id) {
+    var p = this.P(id), per = (p.p === 'G' ? 0.08 : p.a > 30 ? 0.22 : 0.19) * (1 + t.ment * 0.15);
+    return Math.max(0, (t.fit0[id] == null ? 100 : t.fit0[id]) - per * (this.action - (t.start[id] || 0)));
+  },
+  // A player's working rating right now: ability in his slot, scaled by fitness, halved if injured
   rating: function (t, id) {
     var i = t.on.indexOf(id), p = this.P(id);
-    var r = G.eff(p, t.slots[i] || p.p);
-    var mins = (this.action - (t.start[id] || 0)) / this.total;
-    r *= 1 - 0.13 * mins;
+    var r = G.eff(p, t.slots[i] || p.p) * (0.6 + 0.4 * this.fit(t, id) / 100);
     if (t.injured[id]) r *= 0.5;
     return Math.round(r);
   },
-  // A player's skill right now (tiredness and injury included)
+  // Match rating out of 10, from what he has done this game
+  rate: function (t, id, d) { if (id == null || t.mr[id] == null) return; t.mr[id] = Math.max(3, Math.min(10, t.mr[id] + d)); },
   sk: function (t, id, k) {
     var p = this.P(id), base = G.eff(p, t.slots[t.on.indexOf(id)] || p.p);
     return G.skill(p, k) * (base > 0 ? this.rating(t, id) / base : 1);
@@ -78,8 +94,9 @@ LiveMatch.prototype = {
     var self = this;
     return t.on.reduce(function (s, id) { return s + self.rating(t, id); }, 0) / 11;
   },
+  keeper: function (t) { return t.on[t.slots.indexOf('G')] || t.on[0]; },
   centrePlayer: function (t) {
-    var best = null, bd = 1e9, self = this;
+    var best = null, bd = 1e9;
     t.on.forEach(function (id, i) { if (t.slots[i] === 'G') return; var b = t.base[i], d = Math.abs(b.x - 50) + Math.abs(b.y - 32) * 0.5; if (d < bd) { bd = d; best = id; } });
     return best;
   },
@@ -105,51 +122,71 @@ LiveMatch.prototype = {
   // ---- one action ----
   step: function () {
     if (this.done) return null;
-    var att = this.teams[this.ball.team], def = this.teams[1 - this.ball.team], b = this.ball, out = null;
-    var sA = this.strength(att) + (att.side ? 0 : K.home), sD = this.strength(def) + (def.side ? 0 : K.home), prog = this.progress(att, b.x), carrier = b.carrier;
+    var att = this.teams[this.ball.team], def = this.teams[1 - this.ball.team], b = this.ball, out = null, self = this;
+    var sA = this.strength(att) + (att.side ? 0 : K.home), sD = this.strength(def) + (def.side ? 0 : K.home);
+    var prog = this.progress(att, b.x), carrier = b.carrier;
     var from = { x: b.x, y: b.y }, m = this.minute();
-
     var paceBoost = (G.skill(this.P(carrier), 'pc') - this.P(carrier).r) / 300;
-    if (prog > 0.68 && Math.random() < K.shot + paceBoost + (prog - 0.68) * 1.6) {
+    // tactics: attacking sides shoot earlier and more often; defensive sides rarely commit men forward
+    var shootFrom = 0.68, shotTry = K.shot + att.ment * 0.04 + (att.pass === 'long' ? 0.03 : att.pass === 'short' ? -0.03 : 0);
+
+    if (prog > shootFrom && Math.random() < shotTry + paceBoost + (prog - shootFrom) * 1.6) {
       // Shot: shooting v goalkeeping, and the attack v the defence
-      var keeper = def.on[def.slots.indexOf('G')] || def.on[0];
+      var keeper = this.keeper(def);
       var duel = (this.edge(att, carrier, 'sh') - this.edge(def, keeper, 'gk') + 2) / 25;
       var unit = (this.teamEdge(att, 'at') - this.teamEdge(def, 'df') + 3) / 30;
-      var pGoal = Math.max(0.04, Math.min(0.5, K.goal * Math.exp((sA - sD) / K.gs + duel + unit) * (0.6 + prog * 0.5)));
+      var tac = (def.ment === -1 ? -0.14 : def.ment === 1 ? 0.1 : 0) + (att.ment === 1 ? -0.03 : 0);
+      var pGoal = Math.max(0.04, Math.min(0.5, K.goal * Math.exp((sA - sD) / K.gs + duel + unit + tac) * (0.6 + prog * 0.5)));
       var goalX = att.side ? 0 : 100, gy = 32 + (Math.random() - 0.5) * 6;
+      this.rate(att, carrier, 0.02);
       if (Math.random() < pGoal) {
         this.score[att.side]++;
         this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier });
         this.say(m, 'GOAL! ' + this.P(carrier).n + ' (' + att.club.name + ')', 'goal');
+        this.rate(att, carrier, 0.9);
+        var ast = this.lastPass[att.side];
+        if (ast != null && ast !== carrier && att.on.indexOf(ast) >= 0) this.rate(att, ast, 0.6);
+        this.rate(def, keeper, -0.5);
+        def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, -0.2); });
         out = { kind: 'goal', from: from, to: { x: goalX, y: gy }, team: att.side };
         this.ball = { team: def.side, carrier: this.centrePlayer(def), x: 50, y: 32 };
       } else {
-        var saved = Math.random() < 0.55, gk = def.on[def.slots.indexOf('G')] || def.on[0];
+        var saved = Math.random() < 0.55;
         this.say(m, saved ? 'SHOT BY ' + this.short(carrier) + '... SAVED!' : this.short(carrier) + ' SHOOTS... WIDE!');
+        if (saved) this.rate(def, keeper, 0.35); else this.rate(att, carrier, -0.2);
+        def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, 0.1); });      // the back line kept it out
         out = { kind: 'shot', from: from, to: { x: goalX, y: saved ? gy : (Math.random() < 0.5 ? 26 : 38) }, team: att.side };
-        this.ball = { team: def.side, carrier: gk, x: def.side ? 96 : 4, y: 32 };
+        this.ball = { team: def.side, carrier: keeper, x: def.side ? 96 : 4, y: 32 };
       }
+      this.lastPass = [null, null];
     } else {
-      // Pass to a team-mate, mostly forwards
-      var self = this, cands = att.on.filter(function (id) { return id !== carrier && !att.injured[id]; });
+      // Pass to a team-mate. Possession = short and safe; long ball = big forward balls, riskier
+      var fwdW = att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : 12;
+      var cands = att.on.filter(function (id) { return id !== carrier && !att.injured[id]; });
       var w = cands.map(function (id) {
         var p = att.pos[id], fwd = (att.side ? b.x - p.x : p.x - b.x), d = Math.hypot(p.x - b.x, p.y - b.y);
         if (att.slots[att.on.indexOf(id)] === 'G') return 0.05;
-        return Math.max(0.05, 1 + fwd / 12) * (d > 45 ? 0.2 : 1) * (d < 6 ? 0.3 : 1);
+        var lenW = att.pass === 'short' ? (d > 28 ? 0.25 : 1) : att.pass === 'long' ? (d > 25 ? 1.6 : 0.7) : 1;
+        return Math.max(0.05, 1 + fwd / fwdW) * (d > 45 ? 0.2 : 1) * (d < 6 ? 0.3 : 1) * lenW;
       });
       var to = cands[pickW(w)], tp = att.pos[to], dist = Math.hypot(tp.x - b.x, tp.y - b.y);
-      // passing v tackling
+      // passing v tackling; quick runners get on the end of long balls
       var pk = (this.teamEdge(def, 'tk', true) - this.edge(att, carrier, 'pa') + 3.5) / 30;
-      var pInt = Math.min(0.6, K.int * Math.exp((sD - sA) / K.is + pk) * (0.7 + dist / 40));
+      var style = att.pass === 'short' ? 0.82 : att.pass === 'long' ? 1.12 - (G.skill(this.P(to), 'pc') - this.P(to).r) / 100 : 1;
+      var pInt = Math.min(0.6, K.int * style * (def.ment === -1 ? 1.08 : 1) * Math.exp((sD - sA) / K.is + pk) * (0.7 + dist / 40));
       if (Math.random() < pInt) {
         // Intercepted: nearest defender to the middle of the pass wins it
         var mx = (b.x + tp.x) / 2, my = (b.y + tp.y) / 2, best = null, bd = 1e9;
         def.on.forEach(function (id) { var p = def.pos[id], d = Math.hypot(p.x - mx, p.y - my); if (d < bd && !def.injured[id]) { bd = d; best = id; } });
         out = { kind: 'lost', from: from, to: { x: mx, y: my }, team: att.side };
         if (Math.random() < 0.15) this.say(m, this.short(best) + ' WINS THE BALL');
+        this.rate(att, carrier, -0.12); this.rate(def, best, def.slots[def.on.indexOf(best)] === 'D' ? 0.2 : 0.14);
+        this.lastPass[att.side] = null;
         this.ball = { team: def.side, carrier: best, x: mx, y: my };
       } else {
         out = { kind: 'pass', from: from, to: { x: tp.x, y: tp.y }, team: att.side };
+        this.rate(att, carrier, dist > 25 ? 0.06 : 0.03);
+        this.lastPass[att.side] = carrier;
         this.ball = { team: att.side, carrier: to, x: tp.x + (att.side ? -2 : 2), y: tp.y };
       }
     }
@@ -158,14 +195,24 @@ LiveMatch.prototype = {
     this.action++;
     if (this.action === this.total / 2) this.say(45, 'HALF TIME ' + this.score[0] + '-' + this.score[1], 'c');
     this.teams.forEach(function (t) { if (!t.user) this.aiSubs(t); }, this);
-    if (this.action >= this.total) { this.done = true; this.say(90, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
+    if (this.action >= this.total) { this.done = true; this.finishRatings(); this.say(90, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
     return out;
+  },
+  finishRatings: function () {
+    var self = this;
+    this.teams.forEach(function (t, i) {
+      var won = self.score[i] > self.score[1 - i], lost = self.score[i] < self.score[1 - i];
+      Object.keys(t.mr).forEach(function (id) { self.rate(t, +id, won ? 0.3 : lost ? -0.3 : 0); });
+      if (self.score[1 - i] === 0) self.rate(t, self.keeper(t), 0.5);     // clean sheet
+    });
   },
   injuries: function (m) {
     var self = this;
     this.teams.forEach(function (t) {
       t.on.forEach(function (id) {
-        if (t.injured[id] || Math.random() > 0.02 / self.total) return;
+        // tired legs get injured more easily
+        var risk = 0.02 / self.total * (self.fit(t, id) < 50 ? 2 : 1);
+        if (t.injured[id] || Math.random() > risk) return;
         t.injured[id] = 1 + Math.floor(Math.random() * 8);
         self.ev.push({ m: m, side: t.side ? 'a' : 'h', type: 'injury', pid: id, weeks: t.injured[id] });
         self.say(m, self.P(id).n + ' IS INJURED!', 'inj');
@@ -178,7 +225,7 @@ LiveMatch.prototype = {
     if (!t.subsLeft || !t.bench.length) return;
     var self = this, a = this.action;
     var inj = t.on.filter(function (id) { return t.injured[id]; })[0];
-    var due = (a === 95 || a === 115 || a === 130) && !t.user;
+    var due = a === 95 || a === 115 || a === 130;
     if (!inj && !due) return;
     var outId = inj != null ? inj : t.on.filter(function (id, i) { return t.slots[i] !== 'G'; })
       .sort(function (x, y) { return self.rating(t, x) - self.rating(t, y); })[0];
@@ -186,15 +233,17 @@ LiveMatch.prototype = {
     var inId = t.bench.filter(function (id) { return self.P(id).p === slot; })[0];
     if (inId == null) inId = t.bench.filter(function (id) { return self.P(id).p !== 'G'; })[0];
     if (inId == null) return;
-    if (!inj && G.eff(this.P(inId), slot) <= this.rating(t, outId)) return;
+    var fresh = G.eff(this.P(inId), slot) * (0.6 + 0.4 * (this.P(inId).fit == null ? 100 : this.P(inId).fit) / 100);
+    if (!inj && fresh <= this.rating(t, outId)) return;
     this.sub(t, outId, inId);
   },
   sub: function (t, outId, inId) {
     if (!t.subsLeft) return false;
     var i = t.on.indexOf(outId), j = t.bench.indexOf(inId);
     if (i < 0 || j < 0) return false;
-    t.on[i] = inId; t.bench.splice(j, 1);
-    t.played[inId] = 1; t.start[inId] = this.action; t.subsLeft--;
+    t.end = t.end || {}; t.end[outId] = this.fit(t, outId);        // remember how tired he was when he came off
+    t.on[i] = inId; t.bench.splice(j, 1); t.subsLeft--;
+    this.enter(t, inId);
     var p = t.pos[outId]; t.pos[inId] = { x: p.x, y: p.y };
     if (this.ball.carrier === outId) this.ball.carrier = inId;
     this.say(this.minute(), 'SUB (' + t.club.name + '): ' + this.short(inId) + ' ON, ' + this.short(outId) + ' OFF', 'c');
@@ -204,11 +253,23 @@ LiveMatch.prototype = {
     t.formation = f; this.assign(t); this.place();
     this.say(this.minute(), t.club.name + ' SWITCH TO ' + f, 'c');
   },
-  // Finish: everything the season needs (same shape as G.simulate)
+  setTactics: function (t, ment, pass) {
+    if (ment != null) t.ment = ment;
+    if (pass) t.pass = pass;
+    this.assign(t, true); this.place();
+    this.say(this.minute(), t.club.name + ': ' + MENTALITY[t.ment] + ', ' + PASSING[t.pass], 'c');
+  },
+  // Finish: everything the season needs (same shape as G.simulate), plus fitness and match ratings
   result: function () {
-    var h = this.teams[0], a = this.teams[1];
-    // an injured player who was subbed off still misses the weeks
-    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev,
+    var self = this, h = this.teams[0], a = this.teams[1], fit = {}, mr = {}, best = null;
+    this.teams.forEach(function (t) {
+      Object.keys(t.played).forEach(function (k) {
+        var id = +k, f = t.on.indexOf(id) >= 0 ? self.fit(t, id) : (t.end && t.end[id] != null ? t.end[id] : self.fit(t, id));
+        fit[id] = Math.round(f); mr[id] = Math.round(t.mr[id] * 10) / 10;
+        if (!best || mr[id] > best.r) best = { id: id, r: mr[id] };
+      });
+    });
+    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev, live: true, fit: fit, mr: mr, mom: best,
       hx: Object.keys(h.played).map(Number), ax: Object.keys(a.played).map(Number), xg: [1, 1] };
   },
   runToEnd: function () {

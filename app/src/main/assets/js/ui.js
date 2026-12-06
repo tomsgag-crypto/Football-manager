@@ -214,6 +214,13 @@ var UI = (function () {
       h('div', { 'class': 'list small' }, a.res.ev.filter(function (e) { return e.type === 'goal'; }).map(function (e) {
         return h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:2.5em' }, e.m + "'"), h('span', { 'class': 'grow' }, plr(e.pid) ? plr(e.pid).n : '-'), h('span', null, club(e.side === 'h' ? f.h : f.a).name));
       })),
+      a.res.mom && plr(a.res.mom.id) ? h('div', { 'class': 'box center' }, h('span', { 'class': 'c' }, 'MAN OF THE MATCH: '), h('span', { 'class': 'y' }, plr(a.res.mom.id).n + ' ' + a.res.mom.r.toFixed(1)),
+        h('span', { 'class': 'dim' }, ' (' + club(a.res.hx.indexOf(a.res.mom.id) >= 0 ? f.h : f.a).name + ')')) : null,
+      a.res.mr ? h('div', { 'class': 'list small' }, h('div', { 'class': 'c small' }, 'YOUR PLAYERS · MATCH RATING · FITNESS NOW'),
+        (home ? a.res.hx : a.res.ax).map(function (id) { return plr(id); }).filter(Boolean).sort(function (x, y) { return a.res.mr[y.id] - a.res.mr[x.id]; }).map(function (p) {
+          return h('div', { 'class': 'item' }, h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+            h('span', { 'class': 'cf ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num cr ' + mrCls(a.res.mr[p.id]) }, a.res.mr[p.id].toFixed(1)));
+        })) : null,
       btn('CONTINUE ►', function () {
         if (G.nextUserFixture()) { reset('hub'); return; }
         var r = G.playWeek(); autosave();
@@ -247,6 +254,15 @@ var UI = (function () {
     add(h('div', { 'class': 'row-btns' }, btn('TABLE', function () { replace('table', lg.id); }, 'alt'), btn('CONTINUE ►', function () { reset('hub'); }, 'go')));
   };
 
+  function fitOf(p) { return p.fit == null ? 100 : Math.round(p.fit); }
+  function fitCls(f) { return f >= 85 ? 'g' : f >= 65 ? 'y' : 'r'; }
+  function mrCls(v) { return v >= 7.5 ? 'g' : v >= 6.5 ? 'w' : v >= 5.8 ? 'y' : 'r'; }
+  var MENT_OPTS = [[-1, 'DEFEND'], [0, 'BALANCED'], [1, 'ATTACK']], PASS_OPTS = [['short', 'POSSESSION'], ['mixed', 'MIXED'], ['long', 'LONG BALL']];
+  function tacticChips(ment, pass, set) {
+    return h('div', null,
+      h('div', { 'class': 'chips' }, MENT_OPTS.map(function (o) { return btn(o[1], function () { set(o[0], null); }, o[0] === ment ? 'on' : 'alt'); })),
+      h('div', { 'class': 'chips' }, PASS_OPTS.map(function (o) { return btn(o[1], function () { set(null, o[0]); }, o[0] === pass ? 'on' : 'alt'); })));
+  }
   // ---------- tactics board: drag (or tap) players into position ----------
   SCREENS.tactics = function () {
     var c = G.userClub();
@@ -255,9 +271,9 @@ var UI = (function () {
     var board = h('div', { 'class': 'board' }), side = h('div', { 'class': 'list reserves' });
     var info = h('div', { 'class': 'small c' });
     var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, h('div', { 'class': 'c small' }, 'RESERVES'), side));
-    var chips = h('div', { 'class': 'chips' });
+    var chips = h('div', { 'class': 'chips' }), style = h('div');
     var asst = h('div', { 'class': 'box asst' });
-    add(topbar('TACTICS'), asst, chips, info,
+    add(topbar('TACTICS'), asst, chips, style, info,
       area,
       h('div', { 'class': 'row-btns' }, btn('DONE', back, 'go')));
     // keep the same players but put each in the best slot for the new shape
@@ -296,6 +312,10 @@ var UI = (function () {
       Object.keys(G.FORMATIONS).forEach(function (f) {
         chips.appendChild(btn(f, function () { c.formation = f; c.xi = fitToSlots(c.xi); autosave(); draw(); }, f === c.formation ? 'on' : 'alt'));
       });
+      style.innerHTML = '';
+      style.appendChild(tacticChips(c.ment || 0, c.pass || 'mixed', function (mt, ps) { if (mt != null) c.ment = mt; if (ps) c.pass = ps; autosave(); draw(); }));
+      style.appendChild(h('div', { 'class': 'small dim c' }, ({ '-1': 'DEFEND: SIT DEEP, HARDER TO SCORE AGAINST, FEWER CHANCES.', '0': 'BALANCED: NO RISKS EITHER WAY.', '1': 'ATTACK: MORE SHOTS AND GOALS, BUT LEAKIER AND MORE TIRING.' })[c.ment || 0] + ' ' +
+        ({ short: 'POSSESSION: SAFE SHORT PASSES.', mixed: 'MIXED: A BIT OF EVERYTHING.', long: 'LONG BALL: QUICK BALLS FORWARD, SUITS FAST STRIKERS.' })[c.pass || 'mixed']));
       var slots = G.slotList(c.formation), lineX = { G: 9, D: 28, M: 51, F: 75 }, cnt = {}, idx = {};
       slots.forEach(function (s) { cnt[s] = (cnt[s] || 0) + 1; });
       board.innerHTML = '';
@@ -307,7 +327,8 @@ var UI = (function () {
         var r = Math.round(G.eff(p, s)); tot += r;
         board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (p.p !== s ? ' off' : ''), 'data-pid': id,
             style: '--along:' + along + '%;--across:' + across + '%' },
-          h('span', { 'class': 'pos' + s }, s), h('span', { 'class': 'tn' }, surname(p.n) || p.n), h('b', null, r)));
+          h('span', { 'class': 'pos' + s }, s), h('span', { 'class': 'tn' }, surname(p.n) || p.n),
+          h('span', { 'class': 'ta' }, h('b', null, r), ' ', h('i', null, p.a + 'Y'), fitOf(p) < 100 ? h('i', { 'class': fitCls(fitOf(p)) }, ' ' + fitOf(p) + '%') : null)));
       });
       info.className = 'small c';
       info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION.';
@@ -317,7 +338,8 @@ var UI = (function () {
         .forEach(function (p) {
           side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
             h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
-            p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : null, h('span', { 'class': 'num w' }, p.r)));
+            h('span', { 'class': 'small dim' }, p.a + 'Y'),
+            p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r)));
         });
     }
     // dragging with a finger: a ghost follows, drop it on another player
@@ -411,10 +433,10 @@ var UI = (function () {
       if (hurt) { ctx.fillStyle = '#ff7777'; ctx.fillText('+', neck[0] + hgt * 0.35, neck[1]); }
     }
     function teamColour(t, slot) { return t.side ? (slot === 'G' ? '#ddaa55' : '#ff7777') : (slot === 'G' ? '#77ffee' : '#ffff77'); }
-    function ratingCol(t, id) {
+    function mrCol(t, id) {
       if (t.injured[id]) return '#ff7777';
-      var drop = G.eff(m.P(id), t.slots[t.on.indexOf(id)]) - m.rating(t, id);
-      return drop <= 2 ? '#77dd77' : drop <= 6 ? '#ffff77' : '#ff7777';
+      var v = t.mr[id];
+      return v >= 7.5 ? '#77dd77' : v >= 6.5 ? '#ffffff' : v >= 5.8 ? '#ffff77' : '#ff7777';
     }
     function draw(t) {
       pitch();
@@ -434,7 +456,7 @@ var UI = (function () {
           var d = dp[id] || (dp[id] = { x: tp.x, y: tp.y }), k = Math.min(1, dt * 3.2);
           var moving = Math.abs(tp.x - d.x) + Math.abs(tp.y - d.y) > 0.4;
           d.x += (tp.x - d.x) * k; d.y += (tp.y - d.y) * k;
-          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, id, moving, m.rating(tm, id), tm.user ? ratingCol(tm, id) : 'rgba(255,255,255,.75)', !!tm.injured[id]);
+          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, id, moving, tm.mr[id].toFixed(1), tm.user ? mrCol(tm, id) : 'rgba(255,255,255,.7)', !!tm.injured[id]);
         });
       });
       // ball
@@ -501,21 +523,25 @@ var UI = (function () {
       panel.appendChild(h('div', { 'class': 'chips' }, Object.keys(G.FORMATIONS).map(function (f) {
         return btn(f, function () { m.setFormation(ut, f); drawPanel(); }, f === ut.formation ? 'on' : 'alt');
       })));
+      panel.appendChild(tacticChips(ut.ment, ut.pass, function (mt, ps) { m.setTactics(ut, mt, ps); refresh(); drawPanel(); }));
       var cols = h('div', { 'class': 'split' });
-      var onL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'ON THE PITCH (TAP ONE)'));
+      var onL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'ON THE PITCH (TAP ONE)'),
+        h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'MATCH')));
       ut.on.forEach(function (id, i) {
-        var p = m.P(id);
+        var p = m.P(id), f = Math.round(m.fit(ut, id));
         onL.appendChild(h('div', { 'class': 'item' + (selOut === id ? ' sel' : ''), onclick: function () { selOut = id; drawPanel(); } },
           h('span', { 'class': 'pos pos' + ut.slots[i] }, ut.slots[i]), h('span', { 'class': 'grow' }, p.n),
-          ut.injured[id] ? h('span', { 'class': 'r small' }, 'INJ') : null,
-          h('span', { 'class': 'num', style: 'color:' + ratingCol(ut, id) }, m.rating(ut, id))));
+          ut.injured[id] ? h('span', { 'class': 'r small cf' }, 'INJ') : h('span', { 'class': 'small cf ' + fitCls(f) }, f + '%'),
+          h('span', { 'class': 'num cr ' + mrCls(ut.mr[id]) }, ut.mr[id].toFixed(1))));
       });
-      var benchL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'BENCH'));
+      var benchL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'BENCH'),
+        h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'ca' }, 'AGE'), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'RAT')));
       if (!ut.bench.length) benchL.appendChild(h('div', { 'class': 'dim' }, 'NOBODY LEFT'));
       ut.bench.forEach(function (id) {
         var p = m.P(id);
         benchL.appendChild(h('div', { 'class': 'item' + (selIn === id ? ' sel' : ''), onclick: function () { selIn = id; drawPanel(); } },
-          h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n), h('span', { 'class': 'num g' }, p.r)));
+          h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+          h('span', { 'class': 'small ca' }, p.a), h('span', { 'class': 'small cf ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num cr w' }, p.r)));
       });
       cols.appendChild(onL); cols.appendChild(benchL); panel.appendChild(cols);
       panel.appendChild(h('div', { 'class': 'row-btns' },
@@ -538,15 +564,15 @@ var UI = (function () {
   // ---------- squad ----------
   SCREENS.squad = function (sortKey) {
     var c = G.userClub(), xi = G.lineup(c), key = sortKey || 'pos';
-    var cols = [['a', 'AGE'], ['r', 'RAT']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
-    function val(p, k) { return k === 'a' ? p.a : k === 'r' ? p.r : G.skill(p, k); }
+    var cols = [['a', 'AGE'], ['r', 'RAT'], ['fit', 'FIT'], ['avg', 'AVG']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
+    function val(p, k) { return k === 'a' ? p.a : k === 'r' ? p.r : k === 'fit' ? fitOf(p) : k === 'avg' ? (p.rn ? Math.round(p.rs / p.rn * 10) / 10 : 0) : G.skill(p, k); }
     var list = c.squad.map(plr).sort(function (x, y) {
       if (key === 'pos') return 'GDMF'.indexOf(x.p) - 'GDMF'.indexOf(y.p) || y.r - x.r;
       return key === 'a' ? x.a - y.a : val(y, key) - val(x, key);
     });
     add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
       h('div', { 'class': 'small c' }, 'TAP A HEADING TO SORT · TAP A PLAYER FOR DETAILS'),
-      h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, '★'), ' IN TEAM · ', h('span', { 'class': 'r' }, '+3'), ' INJURED (WEEKS) · ', h('span', { 'class': 'o' }, '◷'), ' CONTRACT ENDING'));
+      h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, '★'), ' IN TEAM · ', h('span', { 'class': 'r' }, '+3'), ' INJURED (WEEKS) · ', h('span', { 'class': 'o' }, '◷'), ' CONTRACT ENDING · FIT = FITNESS · AVG = AVERAGE MATCH RATING'));
     var head = h('tr', null,
       h('th', { 'class': 'sq-name' + (key === 'pos' ? ' on' : ''), onclick: function () { replace('squad', 'pos'); } }, 'POS · PLAYER'),
       cols.map(function (k) { return h('th', { 'class': key === k[0] ? 'on' : '', onclick: function () { replace('squad', k[0]); } }, k[1]); }));
@@ -560,8 +586,8 @@ var UI = (function () {
           G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o' }, ' ◷') : null),
         cols.map(function (k) {
           var v = val(p, k[0]);
-          var cls = k[0] === 'a' ? '' : v >= 80 ? 'g' : v >= 65 ? 'w' : v >= 50 ? 'y' : 'r dim';
-          return h('td', { 'class': cls + (key === k[0] ? ' on' : '') }, v);
+          var cls = k[0] === 'a' ? '' : k[0] === 'fit' ? fitCls(v) : k[0] === 'avg' ? (v ? mrCls(v) : 'dim') : v >= 80 ? 'g' : v >= 65 ? 'w' : v >= 50 ? 'y' : 'r dim';
+          return h('td', { 'class': cls + (key === k[0] ? ' on' : '') }, k[0] === 'fit' ? v + '%' : k[0] === 'avg' ? (v ? v.toFixed(1) : '-') : v);
         })));
     });
     var sc = h('div', { 'class': 'scroll' }, tb);
@@ -655,7 +681,7 @@ var UI = (function () {
     var msg = h('div', { 'class': 'box', style: 'display:none' });
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
-      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('POTENTIAL', potTxt),
+      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
         row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
         row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
         row('APPEARANCES', p.ap), row('GOALS', p.g),

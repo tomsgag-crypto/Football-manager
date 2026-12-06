@@ -70,7 +70,7 @@ var G = (function () {
     var age = young ? irand(17, 20) : clamp(Math.round(26 + gauss() * 4), 18, 35);
     var r = clamp(Math.round(base + gauss() * 3 - (young ? 8 : 0)), 25, 94);
     var pot = age < 24 ? clamp(r + irand(2, 14), r, 96) : r;
-    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)), at: makeSkills(pos) };
+    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)), at: makeSkills(pos), fit: 100 };
     S.players[p.id] = p;
     club.squad.push(p.id);
     return p;
@@ -100,7 +100,7 @@ var G = (function () {
         r = clamp(Math.round(s + band[2] + gauss() * 2.5), 30, 90);
       }
       var p = { id: S.nextId++, n: e[2], a: age, p: pos, r: r, pot: age <= 23 ? clamp(r + irand(2, 10), r, 95) : r, c: club.id,
-        inj: 0, g: 0, ap: 0, ct: S.season + (r >= 78 ? irand(1, 4) : irand(0, 3)), at: makeSkills(pos), real: 1 };
+        inj: 0, g: 0, ap: 0, ct: S.season + (r >= 78 ? irand(1, 4) : irand(0, 3)), at: makeSkills(pos), real: 1, fit: 100 };
       S.players[p.id] = p; club.squad.push(p.id);
     });
     // top up thin squads (and make sure there are keepers) with academy players
@@ -166,7 +166,7 @@ var G = (function () {
       lg.clubs.forEach(function (c) { lg.table[c] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: '' }; });
     });
     S.clubs.forEach(function (c) { c.fin = { gate: 0, tv: 0, wages: 0, prize: 0, transfers: 0, other: 0 }; });
-    Object.keys(S.players).forEach(function (k) { S.players[k].g = 0; S.players[k].ap = 0; });
+    Object.keys(S.players).forEach(function (k) { var p = S.players[k]; p.g = 0; p.ap = 0; p.rs = 0; p.rn = 0; p.fit = 100; });
     S.offers = [];
     setupCups();
     if (S.user != null) { setTarget(); news('The summer transfer window is open until week ' + WINDOWS[0][1] + '.'); contractReminder(); }
@@ -203,10 +203,13 @@ var G = (function () {
 
   // ---------- teams ----------
   var FORMATIONS = { '4-4-2': [1, 4, 4, 2], '4-3-3': [1, 4, 3, 3], '4-5-1': [1, 4, 5, 1], '3-5-2': [1, 3, 5, 2], '5-3-2': [1, 5, 3, 2], '3-4-3': [1, 3, 4, 3] };
+  // Ability adjusted for fitness: a tired star is worth less than a fresh squad player
+  function fitF(p) { return 0.6 + 0.4 * (p.fit == null ? 100 : p.fit) / 100; }
+  function formRating(p) { return p.r * fitF(p); }
   function available(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj <= 0; }); }
   function autoXI(c, f) {
     var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], pos = ['G', 'D', 'M', 'F'], xi = [], used = {};
-    var av = available(c).sort(function (a, b) { return b.r - a.r; });
+    var av = available(c).sort(function (a, b) { return formRating(b) - formRating(a); });
     pos.forEach(function (ps, i) {
       av.filter(function (p) { return p.p === ps && !used[p.id]; }).slice(0, need[i]).forEach(function (p) { xi.push(p.id); used[p.id] = 1; });
     });
@@ -239,7 +242,7 @@ var G = (function () {
     var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], slots = [];
     ['G', 'D', 'M', 'F'].forEach(function (s, i) { for (var k = 0; k < need[i]; k++) slots.push(s); });
     var tot = 0;
-    xi.forEach(function (id, i) { tot += eff(S.players[id], slots[i] || 'M'); });
+    xi.forEach(function (id, i) { var p = S.players[id]; tot += eff(p, slots[i] || 'M') * fitF(p); });
     return tot / 11 - (11 - xi.length) * 4;
   }
   function wageBill(c) { return c.squad.reduce(function (t, id) { return t + wage(S.players[id]); }, 0); }
@@ -305,7 +308,20 @@ var G = (function () {
   }
   // Shared by league and cup games: players' stats, injuries, crowd and gate money
   function applyMatch(f, res) {
-    res.hx.concat(res.ax).forEach(function (id) { if (S.players[id]) S.players[id].ap++; });
+    var hWon = res.hg > res.ag, aWon = res.ag > res.hg, goals = {};
+    res.ev.forEach(function (e) { if (e.type === 'goal') goals[e.pid] = (goals[e.pid] || 0) + 1; });
+    [[res.hx, hWon, aWon], [res.ax, aWon, hWon]].forEach(function (side) {
+      side[0].forEach(function (id) {
+        var p = S.players[id]; if (!p) return;
+        p.ap++;
+        // fitness: the live match measured it; games played off-screen take a standard toll
+        if (res.live && res.fit && res.fit[id] != null) p.fit = res.fit[id];
+        else p.fit = Math.max(25, (p.fit == null ? 100 : p.fit) - (p.a > 30 ? 33 : 28));
+        // match rating out of 10 (season average shown in the squad screen)
+        var mr = res.mr && res.mr[id] != null ? res.mr[id] : clamp(6.2 + gauss() * 0.6 + (goals[id] || 0) + (side[1] ? 0.3 : side[2] ? -0.3 : 0), 4, 9.8);
+        p.rs = (p.rs || 0) + mr; p.rn = (p.rn || 0) + 1;
+      });
+    });
     res.ev.forEach(function (e) {
       var p = S.players[e.pid]; if (!p) return;
       if (e.type === 'goal') p.g++;
@@ -376,7 +392,11 @@ var G = (function () {
     S.clubs.forEach(function (c) {
       var lg = S.leagues[c.league], tv = tvPerWeek(lg), w = wageBill(c);
       c.cash += tv - w; c.fin.tv += tv; c.fin.wages += w;
-      c.squad.forEach(function (id) { var p = S.players[id]; if (p.inj > 0) { p.inj--; if (p.inj === 0 && c.id === S.user) news(p.n + ' is fit again.'); } });
+      c.squad.forEach(function (id) {
+        var p = S.players[id];
+        p.fit = Math.min(100, (p.fit == null ? 100 : p.fit) + 24);       // a week's rest
+        if (p.inj > 0) { p.inj--; if (p.inj === 0 && c.id === S.user) news(p.n + ' is fit again.'); }
+      });
       if (c.build) {
         c.build.weeks--;
         if (c.build.weeks <= 0) {
@@ -819,7 +839,7 @@ var G = (function () {
       var x = JSON.parse(localStorage.getItem(slot));
       if (x && x.clubs && x.v >= 2) {
         S = x;
-        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); if (!p.at) p.at = makeSkills(p.p); });
+        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); if (!p.at) p.at = makeSkills(p.p); if (p.fit == null) p.fit = 100; });
         return true;
       }
     } catch (e) {}
@@ -831,7 +851,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
+    lineup: lineup, autoXI: autoXI, formRating: formRating, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
