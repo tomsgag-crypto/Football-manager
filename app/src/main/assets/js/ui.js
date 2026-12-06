@@ -628,7 +628,8 @@ var UI = (function () {
         banner = { text: out.og != null ? 'OWN GOAL!' : 'GOAL!', col: '#ffff77', until: t + dur + 1600 }; holdUntil = t + dur + 1600;
         if (!dur) goalFx();
       }
-      if (m.action === m.total / 2) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
+      if (m.action === m.htAt) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
+      if ((m.action === 81 && m.add1) || (m.htAt != null && m.action === m.htAt + 81 && m.add2)) { var ad = m.action === 81 ? m.add1 : m.add2; banner = { text: '+' + ad, sub: 'MINUTES ADDED', col: '#77dd77', until: t + 1200 }; holdUntil = t + 1200; }
       if (!cs) refresh();
       if (m.userRed != null) {
         var rid = m.userRed; m.userRed = null;

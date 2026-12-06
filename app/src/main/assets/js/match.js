@@ -1,7 +1,7 @@
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
 // so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
-var K = { goal: 0.083, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
+var K = { goal: 0.077, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
 
@@ -38,7 +38,22 @@ function LiveMatch(hId, aId, userId) {
 
 LiveMatch.prototype = {
   P: function (id) { return G.S.players[id]; },
-  minute: function () { return Math.min(90, Math.floor(this.action * 90 / this.total) + 1); },
+  // The clock: 80 actions a half, plus stoppage time ("45+2", "90+4") added at the end of each half
+  minute: function () {
+    var a = this.action, PER = 160 / 90;
+    if (a < 80) return Math.floor(a / PER) + 1;
+    if (this.htAt == null || a < this.htAt) return '45+' + (Math.floor((a - 80) / PER) + 1);
+    var b = a - this.htAt;
+    if (b < 80) return Math.min(90, 45 + Math.floor(b / PER) + 1);
+    return '90+' + (Math.floor((b - 80) / PER) + 1);
+  },
+  // how much time the fourth official adds: more for goals, subs, cards and injuries in that half
+  addTime: function (half) {
+    var self = this, from = half === 1 ? 0 : 46;
+    var stops = this.ev.filter(function (e) { var mm = typeof e.m === 'number' ? e.m : parseInt(e.m, 10); return half === 1 ? mm <= 45 && String(e.m).indexOf('90') !== 0 : mm >= from; }).length + (half === 2 ? (6 - this.teams[0].subsLeft - this.teams[1].subsLeft) : 0);
+    var mins = half === 1 ? 1 + Math.floor(Math.random() * 2) + Math.min(3, Math.floor(stops / 2)) : 3 + Math.floor(Math.random() * 3) + Math.min(5, Math.floor(stops / 2));
+    return mins;
+  },
   enter: function (t, id) {
     var p = this.P(id);
     t.played[id] = 1; t.start[id] = this.action; t.fit0[id] = p.fit == null ? 100 : p.fit; t.mr[id] = 6.0;
@@ -131,7 +146,7 @@ LiveMatch.prototype = {
       // one midfielder at a time makes a late run into the box
       if (ours && (t.runFor !== b.team + ':' + Math.floor(a / 6))) {
         t.runFor = b.team + ':' + Math.floor(a / 6);
-        var mids = t.on.filter(function (id, i) { return t.slots[i] === 'M' && id !== b.carrier; });
+        var mids = t.on.filter(function (id, i) { return t.slots[i] === 'M' && id !== b.carrier && !(t.roles && t.roles[i] === 'DM' && Math.random() < 0.7); });
         t.runner = mids.length ? mids[Math.floor(Math.random() * mids.length)] : null;
       }
       t.on.forEach(function (id, i) {
@@ -279,19 +294,30 @@ LiveMatch.prototype = {
     this.place();
     this.injuries(m);
     this.action++;
-    if (this.action === this.total / 2) this.say(45, 'HALF TIME ' + this.score[0] + '-' + this.score[1], 'c');
+    if (this.action === 80 && this.htAt == null) {
+      this.add1 = this.addTime(1); this.htAt = 80 + Math.round(this.add1 * 160 / 90); this.total += this.htAt - 80;
+      this.say('45', 'THE FOURTH OFFICIAL SHOWS ' + this.add1 + ' MINUTE' + (this.add1 > 1 ? 'S' : '') + ' OF ADDED TIME', 'c');
+    }
+    if (this.action === this.htAt) { this.half = 2; this.say('45+' + this.add1, 'HALF TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
+    if (this.htAt != null && this.action === this.htAt + 80 && this.add2 == null) {
+      this.add2 = this.addTime(2); this.total += Math.round(this.add2 * 160 / 90);
+      this.say('90', 'THE FOURTH OFFICIAL SHOWS ' + this.add2 + ' MINUTES OF ADDED TIME', 'c');
+    }
     this.teams.forEach(function (t) { if (!t.user) this.aiSubs(t); }, this);
-    if (this.action >= this.total) { this.done = true; this.finishRatings(); this.say(90, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
+    if (this.add2 != null && this.action >= this.total) { this.done = true; this.finishRatings(); this.say('90+' + this.add2, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
     return out;
   },
   pickShooter: function (att, carrier, type) {
-    var self = this, keep = type === 'long' ? 0.35 : type === 'tapin' ? 0.5 : type === 'header' ? 0.3 : 0.38;
+    var self = this, keep = type === 'long' ? 0.25 : type === 'tapin' ? 0.4 : type === 'header' ? 0.3 : 0.22;
     if (Math.random() < keep) return carrier;
-    if (att.runner != null && att.on.indexOf(att.runner) >= 0 && att.runner !== carrier && Math.random() < 0.5) return att.runner;
-    var W = type === 'long' ? { F: 0.6, M: 1.4, D: 0.3 } : type === 'header' ? { F: 1, M: 0.5, D: 1.4 } : { F: 1, M: 1.05, D: 0.2 };
+    if (att.runner != null && att.on.indexOf(att.runner) >= 0 && att.runner !== carrier && Math.random() < 0.65) return att.runner;
+    var RW = type === 'long' ? { AM: 2, CM: 1.6, LM: 1.1, RM: 1.1, DM: 0.8, LW: 0.9, RW: 0.9, ST: 0.5, LB: 0.25, RB: 0.25, CB: 0.15 }
+      : type === 'header' ? { ST: 1, LW: 0.5, RW: 0.5, AM: 0.7, CM: 0.6, LM: 0.4, RM: 0.4, DM: 0.4, CB: 1.4, LB: 0.3, RB: 0.3 }
+      : { ST: 1, LW: 0.8, RW: 0.8, AM: 1.7, CM: 1.3, LM: 1.0, RM: 1.0, DM: 0.35, LB: 0.2, RB: 0.2, CB: 0.1 };
     var ids = att.on.filter(function (id, i) { return id !== carrier && att.slots[i] !== 'G' && !att.injured[id]; });
     if (!ids.length) return carrier;
-    var w = ids.map(function (id) { var sl = att.slots[att.on.indexOf(id)], p = self.P(id); return W[sl] * Math.max(0.3, (type === 'header' ? G.skill(p, 'at') : G.skill(p, 'sh')) / 70); });
+    var w = ids.map(function (id) { var i = att.on.indexOf(id), ro = att.roles ? att.roles[i] : null, p = self.P(id);
+      return (RW[ro] || ({ F: 1, M: 1, D: 0.2 })[att.slots[i]]) * Math.max(0.3, (type === 'header' ? G.skill(p, 'at') : G.skill(p, 'sh')) / 70); });
     return ids[pickW(w)];
   },
   // What kind of attempt a cross produces
@@ -480,7 +506,7 @@ LiveMatch.prototype = {
     this.teams.forEach(function (t) {
       t.on.forEach(function (id) {
         // tired legs get injured more easily
-        var risk = 0.02 / self.total * (self.fit(t, id) < 50 ? 2 : 1);
+        var risk = 0.02 / 170 * (self.fit(t, id) < 50 ? 2 : 1);
         if (t.injured[id] || Math.random() > risk) return;
         t.injured[id] = 1 + Math.floor(Math.random() * 8);
         self.ev.push({ m: m, side: t.side ? 'a' : 'h', type: 'injury', pid: id, weeks: t.injured[id] });
