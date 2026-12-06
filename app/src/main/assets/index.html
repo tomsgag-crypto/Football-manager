@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Football Manager</title>
+<style>
+  :root {
+    --bg: #0b1f14; --panel: #12301f; --panel2: #18402a; --line: #24573a;
+    --text: #eef5ef; --muted: #9fbfa8; --accent: #f2c94c;
+    --tap: 52px;               /* minimum finger-sized target */
+    --gap: 12px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+  #app { min-height: 100%; display: grid; gap: var(--gap);
+    padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+             max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+    grid-template-rows: auto 1fr auto; }
+  header { display: flex; align-items: center; gap: 12px; }
+  .badge { width: 44px; height: 44px; border-radius: 12px; background: var(--panel2);
+    display: grid; place-items: center; font-size: 24px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  main { display: grid; gap: var(--gap); grid-template-columns: 1fr; align-content: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .menu { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+  button { min-height: var(--tap); border: 0; border-radius: 14px; background: var(--panel2);
+    color: var(--text); font: inherit; font-weight: 600; padding: 10px 14px; text-align: left;
+    display: flex; align-items: center; gap: 10px; touch-action: manipulation; }
+  button:active { transform: scale(0.97); background: var(--line); }
+  button.primary { background: var(--accent); color: #1b1b1b; grid-column: 1 / -1; justify-content: center; font-size: 18px; }
+  button[disabled] { opacity: .45; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; }
+  footer a { color: var(--accent); }
+
+  /* Landscape (or tablets): two columns side by side */
+  @media (orientation: landscape), (min-width: 720px) {
+    main { grid-template-columns: 1fr 1fr; }
+    .menu { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (min-width: 1000px) { body { font-size: 18px; } :root { --tap: 60px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="badge">⚽</div>
+    <div>
+      <h1>Football Manager</h1>
+      <div class="sub" id="ver">Version —</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2 style="margin-top:0">Welcome, gaffer</h2>
+      <p class="sub">The pitch is marked out. The game itself is being planned — this screen is a placeholder so you can check installs and updates are working.</p>
+      <p class="sub" id="orient"></p>
+    </section>
+    <section class="card menu">
+      <button class="primary" disabled>New career</button>
+      <button disabled>🧑‍🤝‍🧑 Squad</button>
+      <button disabled>📋 Tactics</button>
+      <button disabled>📅 Fixtures</button>
+      <button disabled>🏆 League</button>
+      <button disabled>💷 Finances</button>
+      <button disabled>🔁 Transfers</button>
+    </section>
+  </main>
+
+  <footer>
+    Latest build: <a id="upd" href="#">download update</a>
+  </footer>
+</div>
+<script>
+  const A = window.Android;
+  document.getElementById('ver').textContent = A ? 'Version ' + A.version() + ' (build ' + A.build() + ')' : 'Browser preview';
+  if (A) document.getElementById('upd').href = A.updateUrl();
+  const showOrient = () => document.getElementById('orient').textContent =
+    'Screen: ' + (matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait') + ', ' + innerWidth + '×' + innerHeight;
+  addEventListener('resize', showOrient); showOrient();
+  window.handleBack = () => false;     // the game will close its own screens here
+</script>
+</body>
+</html>

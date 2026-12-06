@@ -1,0 +1,54 @@
+name: Build Football Manager APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Use the fixed signing key (so new versions install as updates)
+        env:
+          KEY: ${{ secrets.APK_KEYSTORE }}
+        run: |
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/apps.keystore" && echo "APK_KEYSTORE_FILE=$RUNNER_TEMP/apps.keystore" >> "$GITHUB_ENV" && echo "fixed key in use"; else echo "::warning::No APK_KEYSTORE secret: using a throwaway key, so this build won't install over the previous one"; fi
+
+      - name: Build the APK (version number goes up by one every build)
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk FootballManager.apk
+
+      - name: Publish to the fixed download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=latest-build
+          VER="0.1.${{ github.run_number }}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Football Manager (latest build)" --notes "First build" --latest
+          ok=0; for i in 1 2 3 4; do gh release upload "$TAG" FootballManager.apk --clobber && { ok=1; break; }; sleep 15; done
+          [ "$ok" = 1 ] || { echo "Upload failed"; exit 1; }
+          gh release edit "$TAG" --notes "Version $VER (build ${{ github.run_number }}), from commit $GITHUB_SHA" >/dev/null || true
+          echo "### Version $VER is ready" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download: https://github.com/${{ github.repository }}/releases/download/$TAG/FootballManager.apk" >> "$GITHUB_STEP_SUMMARY"
