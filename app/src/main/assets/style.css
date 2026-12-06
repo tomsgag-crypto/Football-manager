@@ -138,3 +138,5 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
   .tok .tn { max-width: 64px; }
   .tsplit > :first-child { flex: 1.6; }
 }
+.meter { height: 18px; border: 2px solid var(--text); margin: 8px 0; } .meter > div { height: 100%; }
+.item .small.dim { font-size: .75em; }

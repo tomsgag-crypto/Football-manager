@@ -61,9 +61,10 @@ var UI = (function () {
       h('div', { 'class': 'center' }, '(C) 2026 TOM  ·  ' + ver),
       h('div', { 'class': 'center c blink' }, 'TOUCH TO BEGIN'),
       h('div', { 'class': 'list', style: 'gap:10px;margin-top:2vh' },
-        auto ? btn('CONTINUE: ' + auto.club + ' ' + auto.season + ' WK ' + auto.week, function () { if (G.load('fm_auto')) reset('hub'); }, 'go') : null,
+        auto ? btn('CONTINUE: ' + auto.club + ' ' + auto.season + ' WK ' + auto.week, function () { if (G.load('fm_auto')) reset('hub'); else this.textContent = 'THAT SAVE IS FROM AN OLDER VERSION. START A NEW GAME.'; }, 'go') : null,
         btn('NEW GAME', function () { go('newgame'); }),
-        btn('LOAD GAME', function () { go('load'); }, 'alt')));
+        btn('LOAD GAME', function () { go('load'); }, 'alt'),
+        btn('SOUND: ' + (SOUND() ? 'ON' : 'OFF'), function () { try { localStorage.setItem('fm_sound', SOUND() ? 'off' : 'on'); } catch (e) {} render(); }, 'alt')));
   };
 
   SCREENS.load = function () {
@@ -121,48 +122,104 @@ var UI = (function () {
   // ---------- hub ----------
   SCREENS.hub = function () {
     var S = G.S, c = G.userClub(), lg = G.userLeague();
+    if (S.sacked) { replace('sacked'); return; }
     var pos = G.sortedTable(lg).indexOf(c.id) + 1, t = lg.table[c.id];
     add(h('div', { 'class': 'bar' }, h('h1', null, c.name), h('span', { 'class': 'c' }, seasonName() + (G.seasonOver() ? '' : ' · WK ' + S.week))),
       h('div', { 'class': 'bar small' }, h('span', null, 'BANK ', h('span', { 'class': c.cash < 0 ? 'r' : 'w' }, money(c.cash))),
         h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(c.budget))),
-        h('span', null, lg.name + ' ', h('span', { 'class': 'y' }, t.p ? ord(pos) : '-'))));
+        h('span', null, lg.name + ' ', h('span', { 'class': 'y' }, t.p ? ord(pos) : '-')),
+        h('span', null, 'BOARD ', h('span', { 'class': confCls(S.board.conf) }, confWord(S.board.conf)))));
 
     var main = h('div', { 'class': 'split' });
     var left = h('div', { 'class': 'list', style: 'gap:10px' });
+    if (G.windowOpen()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--green)' }, h('span', { 'class': 'g' }, 'TRANSFER WINDOW OPEN'),
+      (S.offers || []).length ? h('span', { 'class': 'y' }, ' · ' + S.offers.length + ' OFFER' + (S.offers.length > 1 ? 'S' : '') + ' FOR YOUR PLAYERS') : null));
     if (G.seasonOver()) {
       left.appendChild(h('div', { 'class': 'box hl' }, h('h2', null, 'THE SEASON IS OVER'), h('p', null, 'YOU FINISHED ' + ord(pos) + ' IN THE ' + lg.name + '.')));
-      left.appendChild(btn('END OF SEASON ►', function () { go('seasonEnd', G.endSeason()); autosave(); }, 'go'));
+      left.appendChild(btn('END OF SEASON ►', function () { var sm = G.endSeason(); autosave(); go('seasonEnd', sm); }, 'go'));
     } else {
-      var f = G.fixtureThisWeek(c.id);
-      if (f) {
-        var home = f.h === c.id, opp = club(home ? f.a : f.h), ot = lg.table[opp.id];
+      var fx = G.nextUserFixture();
+      if (fx) {
+        var home = fx.f.h === c.id, opp = club(home ? fx.f.a : fx.f.h), ot = G.S.leagues[opp.league].table[opp.id];
         left.appendChild(h('div', { 'class': 'box hl' },
-          h('div', { 'class': 'c small' }, 'NEXT MATCH · ' + lg.name),
+          h('div', { 'class': 'c small' }, 'NEXT MATCH · ' + fx.name + (fx.round ? ' · ' + fx.round : '')),
           h('h2', { 'class': 'w' }, (home ? 'V ' : '@ ') + opp.name + (home ? ' (H)' : ' (A)')),
-          h('div', { 'class': 'small' }, 'THEY ARE ' + (ot.p ? ord(G.sortedTable(lg).indexOf(opp.id) + 1) : 'UNRANKED') + ' · ' + stars(opp.str) + ' · FORM ' + (ot.form || '-'))));
-        left.appendChild(btn('PLAY MATCH ►', function () { go('match', { h: f.h, a: f.a }); }, 'go'));
+          h('div', { 'class': 'small' }, opp.league !== c.league ? G.S.leagues[opp.league].name + ' · ' : '',
+            (ot.p ? ord(G.sortedTable(G.S.leagues[opp.league]).indexOf(opp.id) + 1) : 'UNRANKED') + ' · ' + stars(opp.str) + ' · FORM ' + (ot.form || '-'))));
+        left.appendChild(h('div', { 'class': 'row-btns' }, btn('TEAM', function () { go('tactics'); }, 'alt'),
+          btn('PLAY MATCH ►', function () { go('match', { h: fx.f.h, a: fx.f.a, comp: fx.comp, name: fx.name, round: fx.round }); }, 'go')));
       } else {
-        left.appendChild(h('div', { 'class': 'box' }, h('h2', null, 'NO MATCH THIS WEEK')));
-        left.appendChild(btn('CONTINUE ►', function () { G.playWeek(null); autosave(); render(); }, 'go'));
+        left.appendChild(h('div', { 'class': 'box' }, h('h2', null, G.userFixtures().length ? 'ALL DONE THIS WEEK' : 'NO MATCH THIS WEEK')));
+        left.appendChild(btn('NEXT WEEK ►', function () { var r = G.playWeek(); autosave(); if (G.S.sacked) { reset('sacked'); return; } go('results', r); }, 'go'));
       }
     }
-    var newsBox = h('div', { 'class': 'box small' }, h('div', { 'class': 'c' }, 'LATEST NEWS'),
-      S.news.slice(0, 3).map(function (n) { return h('div', null, '» ' + n.t); }));
-    left.appendChild(newsBox);
+    left.appendChild(h('div', { 'class': 'box small', onclick: function () { go('news'); } }, h('div', { 'class': 'c' }, 'LATEST NEWS ►'),
+      S.news.slice(0, 3).map(function (n) { return h('div', null, '» ' + n.t); })));
 
     var menu = h('div', { 'class': 'grid' },
       btn('SQUAD', function () { go('squad'); }),
+      btn('TACTICS', function () { go('tactics'); }),
+      btn('TRANSFERS', function () { go('transfers', 'buy'); }, (S.offers || []).length ? 'go' : ''),
       btn('TABLES', function () { go('table', c.league); }),
       btn('FIXTURES', function () { go('fixtures'); }),
+      btn('CUPS', function () { go('cups'); }),
       btn('FINANCES', function () { go('finances'); }),
-      btn('NEWS', function () { go('news'); }),
-      btn('SAVE', function () { go('save'); }),
-      btn('TACTICS', function () { go('tactics'); }),
-      btn('TRANSFERS', null, 'alt', true),
-      btn('STADIUM', null, 'alt', true),
+      btn('STADIUM', function () { go('stadium'); }),
+      btn('BOARD', function () { go('board'); }),
+      btn('HISTORY', function () { go('history'); }),
+      btn('SAVE', function () { go('save'); }, 'alt'),
       btn('QUIT', function () { autosave(); reset('title'); }, 'alt'));
-    main.appendChild(left); main.appendChild(h('div', { 'class': 'list', style: 'gap:8px' }, menu, h('div', { 'class': 'small dim center' }, 'GREYED OUT = COMING SOON')));
+    main.appendChild(left); main.appendChild(menu);
     add(main);
+  };
+  function confWord(v) { return v >= 75 ? 'DELIGHTED' : v >= 55 ? 'HAPPY' : v >= 35 ? 'UNEASY' : v >= 18 ? 'UNHAPPY' : 'FURIOUS'; }
+  function confCls(v) { return v >= 55 ? 'g' : v >= 35 ? 'y' : 'r'; }
+
+  // ---------- after the final whistle ----------
+  SCREENS.afterMatch = function (a) {
+    if (!a.fx) { a.fx = G.nextUserFixture(); G.recordUserResult(a.fx, a.res); autosave(); }
+    var fx = a.fx, f = fx.f, me = G.S.user, home = f.h === me, us = home ? f.hg : f.ag, them = home ? f.ag : f.hg;
+    var won = f.win != null ? f.win === me : us > them, drew = f.win == null && us === them;
+    sound(won ? 'win' : 'whistle');
+    add(h('div', { 'class': 'c' }, fx.name + (fx.round ? ' · ' + fx.round : '')),
+      h('h1', { 'class': won ? 'g' : drew ? 'y' : 'r' }, won ? 'VICTORY!' : drew ? 'A DRAW' : 'DEFEAT'),
+      h('div', { 'class': 'box' }, h('div', { 'class': 'score' }, h('div', { 'class': 'right w' }, club(f.h).name), h('div', null, h('span', { 'class': 'big' }, f.hg + ' - ' + f.ag)), h('div', { 'class': 'w' }, club(f.a).name)),
+        f.pen ? h('p', { 'class': 'center y' }, club(f.win).name + ' WIN ' + Math.max(f.pens[0], f.pens[1]) + '-' + Math.min(f.pens[0], f.pens[1]) + ' ON PENALTIES') : null,
+        a.res.crowd ? h('p', { 'class': 'center small' }, 'CROWD: ' + a.res.crowd.toLocaleString('en-GB')) : null),
+      h('div', { 'class': 'list small' }, a.res.ev.filter(function (e) { return e.type === 'goal'; }).map(function (e) {
+        return h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:2.5em' }, e.m + "'"), h('span', { 'class': 'grow' }, plr(e.pid) ? plr(e.pid).n : '-'), h('span', null, club(e.side === 'h' ? f.h : f.a).name));
+      })),
+      btn('CONTINUE ►', function () {
+        if (G.nextUserFixture()) { reset('hub'); return; }
+        var r = G.playWeek(); autosave();
+        if (G.S.sacked) { reset('sacked'); return; }
+        replace('results', r);
+      }, 'go'));
+  };
+
+  SCREENS.results = function (r) {
+    var lg = G.userLeague();
+    add(h('div', { 'class': 'topbar' }, h('h2', null, 'RESULTS · WEEK ' + (G.S.week - 1))));
+    if (r.cups.length) {
+      add(h('div', { 'class': 'c small' }, 'YOUR CUP TIES'));
+      add(h('div', { 'class': 'list' }, r.cups.map(function (x) {
+        var win = x.f.win === G.S.user;
+        return h('div', { 'class': 'item me' }, h('span', { 'class': 'grow' }, G.CUPS[x.comp].name + ' ' + x.round + ': ' + club(x.f.h).name + ' ' + x.f.hg + '-' + x.f.ag + ' ' + club(x.f.a).name + (x.f.pen ? ' (PENS)' : '')),
+          h('span', { 'class': win ? 'g' : 'r' }, win ? 'THROUGH' : 'OUT'));
+      })));
+    }
+    if (r.league.length) {
+      add(h('div', { 'class': 'c small' }, lg.name));
+      var l = h('div', { 'class': 'list' });
+      r.league.forEach(function (x) {
+        var me = x.f.h === G.S.user || x.f.a === G.S.user;
+        l.appendChild(h('div', { 'class': 'item' + (me ? ' me' : '') },
+          h('span', { 'class': 'grow right' }, club(x.f.h).name), h('span', { 'class': 'w', style: 'width:3em;text-align:center' }, x.f.hg + '-' + x.f.ag), h('span', { 'class': 'grow' }, club(x.f.a).name)));
+      });
+      add(l);
+    }
+    if (!r.league.length && !r.cups.length) add(h('p', null, 'A QUIET WEEK.'));
+    add(h('div', { 'class': 'row-btns' }, btn('TABLE', function () { replace('table', lg.id); }, 'alt'), btn('CONTINUE ►', function () { reset('hub'); }, 'go')));
   };
 
   // ---------- tactics board: drag (or tap) players into position ----------
@@ -274,7 +331,7 @@ var UI = (function () {
     var ctrls = h('div', { 'class': 'row-btns' }, speedBtn, subsBtn, skipBtn);
     ctrls.className = 'row-btns ctrls';
     add(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (H.user ? 'y' : 'w') }, H.club.name), h('div', null, hs, ' - ', as), h('div', { 'class': A.user ? 'y' : 'w' }, A.club.name)),
-      h('div', { 'class': 'center small' }, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
+      h('div', { 'class': 'center small' }, fx.name ? h('span', { 'class': 'c' }, fx.name + (fx.round ? ' ' + fx.round : '') + ' · ') : null, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
       h('div', { 'class': 'mbody' }, wrap, h('div', { 'class': 'mside' }, comm, ctrls)));
 
     // ---- drawing ----
@@ -374,6 +431,7 @@ var UI = (function () {
       if (out.kind === 'goal') {
         banner = { text: 'GOAL!', col: '#ffff77', until: t + 1600 }; holdUntil = t + 1600;
         document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash');
+        sound('goal');
       }
       if (m.action === m.total / 2) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
       refresh();
@@ -397,7 +455,8 @@ var UI = (function () {
       banner = { text: 'FULL TIME', col: '#77ffee', until: performance.now() + 1e9 };
       panel.style.display = 'none';
       ctrls.innerHTML = '';
-      ctrls.appendChild(btn('CONTINUE ►', function () { var r = G.playWeek(m.result()); autosave(); replace('results', { list: r }); }, 'go'));
+      ctrls.appendChild(btn('CONTINUE ►', function () { replace('afterMatch', { res: m.result() }); }, 'go'));
+      sound('whistle');
     }
 
     // ---- subs panel ----
@@ -445,18 +504,6 @@ var UI = (function () {
     stopAnim = function () { alive = false; cancelAnimationFrame(raf); ro.disconnect(); };
   };
 
-  SCREENS.results = function (arg) {
-    var lg = G.userLeague();
-    add(h('div', { 'class': 'topbar' }, h('h2', null, 'RESULTS · ' + lg.name)));
-    var l = h('div', { 'class': 'list' });
-    arg.list.forEach(function (x) {
-      var me = x.f.h === G.S.user || x.f.a === G.S.user;
-      l.appendChild(h('div', { 'class': 'item' + (me ? ' me' : '') },
-        h('span', { 'class': 'grow right' }, club(x.f.h).name), h('span', { 'class': 'w', style: 'width:3em;text-align:center' }, x.f.hg + '-' + x.f.ag), h('span', { 'class': 'grow' }, club(x.f.a).name)));
-    });
-    add(l, h('div', { 'class': 'row-btns' }, btn('TABLE', function () { replace('table', lg.id); }, 'alt'), btn('CONTINUE ►', function () { reset('hub'); }, 'go')));
-  };
-
   // ---------- squad ----------
   SCREENS.squad = function () {
     var c = G.userClub(), xi = G.lineup(c);
@@ -471,15 +518,6 @@ var UI = (function () {
     });
     add(l);
   };
-  SCREENS.player = function (pid) {
-    var p = plr(pid), POS = { G: 'GOALKEEPER', D: 'DEFENDER', M: 'MIDFIELDER', F: 'FORWARD' };
-    var potTxt = p.pot - p.r >= 8 ? 'BRIGHT' : p.pot - p.r >= 3 ? 'SOME' : 'AT PEAK';
-    add(topbar('PLAYER'), h('h1', null, p.n),
-      h('div', { 'class': 'box' }, row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('POTENTIAL', potTxt),
-        row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'), row('APPEARANCES', p.ap), row('GOALS', p.g),
-        row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')));
-  };
-
   // ---------- tables ----------
   SCREENS.table = function (lid) {
     var lg = G.S.leagues[lid];
@@ -505,15 +543,21 @@ var UI = (function () {
     var me = G.S.user;
     add(topbar('FIXTURES ' + seasonName()));
     var l = h('div', { 'class': 'list' });
-    G.clubFixtures(me).forEach(function (x) {
+    var all = G.clubFixtures(me).map(function (x) { return { week: x.week, f: x.f, tag: '' }; });
+    Object.keys(G.S.cups).forEach(function (k) {
+      G.S.cups[k].rounds.forEach(function (r) { r.ties.forEach(function (t) { if (t.h === me || t.a === me) all.push({ week: r.week, f: t, tag: k }); }); });
+    });
+    all.sort(function (a, b) { return a.week - b.week || (a.tag ? 1 : -1); });
+    all.forEach(function (x) {
       var f = x.f, home = f.h === me, opp = club(home ? f.a : f.h), res = '', cls = '';
       if (f.hg !== null) {
         var us = home ? f.hg : f.ag, them = home ? f.ag : f.hg;
         res = us + '-' + them; cls = us > them ? 'g' : us < them ? 'r' : 'o';
+        if (f.pen) { res += 'P'; cls = f.win === me ? 'g' : 'r'; }
       }
       l.appendChild(h('div', { 'class': 'item' + (x.week === G.S.week ? ' sel' : '') },
         h('span', { 'class': 'c small', style: 'width:2.6em' }, 'W' + x.week), h('span', { style: 'width:1.4em' }, home ? 'H' : 'A'),
-        h('span', { 'class': 'grow' }, opp.name), h('span', { 'class': cls, style: 'width:3em;text-align:right' }, res)));
+        h('span', { 'class': 'grow' }, opp.name, x.tag ? h('span', { 'class': 'small c' }, ' ' + x.tag) : null), h('span', { 'class': cls, style: 'width:3em;text-align:right' }, res)));
     });
     add(l);
   };
@@ -550,24 +594,224 @@ var UI = (function () {
     });
   };
 
+  // ---------- squad / player ----------
+  SCREENS.player = function (pid) {
+    var p = plr(pid);
+    if (!p) { back(); return; }
+    var mine = p.c === G.S.user, c = club(p.c), POS = { G: 'GOALKEEPER', D: 'DEFENDER', M: 'MIDFIELDER', F: 'FORWARD' };
+    var potTxt = p.pot - p.r >= 8 ? 'BRIGHT' : p.pot - p.r >= 3 ? 'SOME' : 'AT PEAK';
+    var msg = h('div', { 'class': 'box', style: 'display:none' });
+    function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
+    add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
+      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('POTENTIAL', potTxt),
+        row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'), row('APPEARANCES', p.ap), row('GOALS', p.g),
+        row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')), msg);
+    if (!mine) {
+      var ask = G.askingPrice(p);
+      add(h('div', { 'class': 'box hl' }, row('ASKING PRICE', money(ask), 'y'), row('YOUR BUDGET', money(G.userClub().budget)),
+        !G.windowOpen() ? h('div', { 'class': 'r small' }, 'THE WINDOW IS SHUT. YOU CAN BUY IN WEEKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ' AND ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + '.') : null));
+      add(h('div', { 'class': 'row-btns' },
+        btn('BID ' + money(Math.round(ask * 0.8 / 1000) * 1000), function () { var r = G.tryBuy(pid, Math.round(ask * 0.8 / 1000) * 1000); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'alt', !G.windowOpen()),
+        btn('PAY ' + money(ask), function () { var r = G.tryBuy(pid, ask); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !G.windowOpen())));
+    } else {
+      var offer = (G.S.offers || []).filter(function (o) { return o.pid === pid; })[0];
+      var bx = h('div', { 'class': 'list', style: 'gap:8px' });
+      if (offer) bx.appendChild(h('div', { 'class': 'box hl' }, club(offer.club).name + ' HAVE OFFERED ' + money(offer.fee) + '.'));
+      bx.appendChild(h('div', { 'class': 'row-btns' },
+        btn(offer ? 'ACCEPT ' + money(offer.fee) : 'FIND A BUYER', function () {
+          if (!G.windowOpen()) { say('THE WINDOW IS SHUT.'); return; }
+          var o = offer || G.bestBid(pid);
+          if (!o) { say('NO CLUB WANTS TO BUY HIM RIGHT NOW.'); return; }
+          if (!offer) { offer = o; say(club(o.club).name + ' WILL PAY ' + money(o.fee) + '. TAP ACCEPT TO SELL.', 'hl'); this.textContent = 'ACCEPT ' + money(o.fee); return; }
+          var err = G.sellTo(pid, o.club, o.fee); if (err) { say(err); return; }
+          autosave(); say(p.n + ' HAS BEEN SOLD.', 'hl'); bx.remove();
+        }, 'go', !G.windowOpen()),
+        btn('RELEASE', function () {
+          if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'TAP AGAIN'; return; }
+          var err = G.release(pid); if (err) { say(err); return; } autosave(); back();
+        }, 'danger')));
+      add(bx);
+    }
+  };
+
+  // ---------- transfers ----------
+  SCREENS.transfers = function (tab) {
+    var me = G.userClub(), S = G.S;
+    add(topbar('TRANSFERS'),
+      h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/28'),
+        h('span', { 'class': G.windowOpen() ? 'g' : 'r' }, G.windowOpen() ? 'WINDOW OPEN' : 'WINDOW SHUT (WKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ', ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + ')')),
+      h('div', { 'class': 'chips' }, [['buy', 'BUY'], ['offers', 'OFFERS (' + (S.offers || []).length + ')'], ['news', 'DONE DEALS']].map(function (x) {
+        return btn(x[1], function () { replace('transfers', x[0]); }, x[0] === tab ? 'on' : 'alt');
+      })));
+    if (tab === 'offers') {
+      if (!(S.offers || []).length) add(h('p', null, 'NO OFFERS FOR YOUR PLAYERS AT THE MOMENT.'));
+      add(h('div', { 'class': 'list' }, (S.offers || []).map(function (o) {
+        var p = plr(o.pid); if (!p) return null;
+        return h('div', { 'class': 'item', onclick: function () { go('player', o.pid); } }, h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n + ' ← ' + club(o.club).name), h('span', { 'class': 'y' }, money(o.fee)));
+      })));
+      return;
+    }
+    if (tab === 'news') {
+      add(h('div', { 'class': 'list small' }, (S.transfers || []).slice(0, 60).map(function (t) {
+        return h('div', { 'class': 'item' + (t.to === S.user || t.from === S.user ? ' me' : '') }, h('span', { 'class': 'grow', style: 'white-space:normal' }, t.n + ': ' + club(t.from).name + ' → ' + club(t.to).name), h('span', { 'class': 'w' }, money(t.fee)));
+      })));
+      return;
+    }
+    // buy: search the market
+    var f = SCREENS.transfers.f || (SCREENS.transfers.f = { pos: 'ALL', afford: true, sort: 'r' });
+    add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); }),
+      btn(f.afford ? 'AFFORDABLE' : 'ANY PRICE', function () { f.afford = !f.afford; replace('transfers', 'buy'); }, 'on'),
+      btn(f.sort === 'r' ? 'BEST FIRST' : 'YOUNGEST FIRST', function () { f.sort = f.sort === 'r' ? 'a' : 'r'; replace('transfers', 'buy'); }, 'on')));
+    var xc = {}, list = Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(function (p) {
+      if (p.c === S.user || (f.pos !== 'ALL' && p.p !== f.pos) || (f.afford && G.value(p) > me.budget)) return false;
+      p._ask = G.askingPrice(p, xc);
+      return !f.afford || p._ask <= me.budget;
+    });
+    list.sort(f.sort === 'r' ? function (a, b) { return b.r - a.r; } : function (a, b) { return a.a - b.a || b.pot - a.pot; });
+    add(h('div', { 'class': 'bar small c' }, h('span', null, 'TAP A PLAYER TO BID · (AGE) · ASKING PRICE'), h('span', null, 'RATING')));
+    add(h('div', { 'class': 'list' }, list.slice(0, 50).map(function (p) {
+      return h('div', { 'class': 'item', onclick: function () { go('player', p.id); } }, h('span', { 'class': 'pos pos' + p.p }, p.p),
+        h('span', { 'class': 'grow' }, p.n + ' (' + p.a + ')', h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · '), h('span', { 'class': 'small y' }, money(p._ask))),
+        h('span', { 'class': 'num w', style: 'font-size:1.3em' }, p.r));
+    })));
+    if (!list.length) add(h('p', null, 'NOBODY FITS. TRY ANY PRICE.'));
+  };
+
+  // ---------- stadium ----------
+  SCREENS.stadium = function () {
+    var c = G.userClub(), msg = h('div', { 'class': 'box hl', style: 'display:none' });
+    function done(err) { if (err) { msg.style.display = ''; msg.textContent = err; } else { autosave(); replace('stadium'); } }
+    var perGame = Math.round(Math.min(c.stadium, c.fans * 0.9) * G.ticket(c));
+    add(topbar('STADIUM'),
+      h('div', { 'class': 'split' },
+        h('div', { 'class': 'box' },
+          row('CAPACITY', c.stadium.toLocaleString('en-GB')), row('FANS WANTING TICKETS', c.fans.toLocaleString('en-GB'), c.fans > c.stadium ? 'g' : 'y'),
+          row('LAST HOME CROWD', c.lastGate ? c.lastGate.toLocaleString('en-GB') : '-'), row('TICKET PRICE', '£' + G.ticket(c)),
+          row('FACILITIES', '★★★★★'.slice(0, c.facil || 0) + '☆☆☆☆☆'.slice(0, 5 - (c.facil || 0)), 'y'), row('GATE MONEY PER HOME GAME', '~' + money(perGame)),
+          c.build ? h('p', { 'class': 'y' }, 'BUILDING: ' + c.build.seats.toLocaleString('en-GB') + ' SEATS, READY IN ' + c.build.weeks + ' WEEKS') : null),
+        h('div', { 'class': 'list', style: 'gap:8px' },
+          h('div', { 'class': 'small' }, 'MORE SEATS ONLY HELP IF THE FANS WANT THEM. WINNING BRINGS MORE FANS. BANK: ' + money(c.cash)),
+          G.seatOptions(c).map(function (o, i) { return btn('+' + o.seats.toLocaleString('en-GB') + ' SEATS · ' + money(o.cost) + ' · ' + o.weeks + ' WKS', function () { done(G.buildSeats(i)); }, 'alt', !!c.build); }),
+          btn((c.facil || 0) >= 5 ? 'FACILITIES AT MAXIMUM' : 'UPGRADE FACILITIES · ' + money(G.facilCost(c)) + ' (TICKETS +10%)', function () { done(G.upgradeFacilities()); }, 'alt', (c.facil || 0) >= 5),
+          btn('ASK THE BOARD FOR STADIUM MONEY', function () { var r = G.askBoard('stadium'); msg.style.display = ''; msg.textContent = r.msg; autosave(); }))), msg);
+  };
+
+  // ---------- board ----------
+  SCREENS.board = function () {
+    var b = G.S.board, c = G.userClub(), lg = G.userLeague(), pos = G.sortedTable(lg).indexOf(c.id) + 1;
+    var msg = h('div', { 'class': 'box hl', style: 'display:none' });
+    var w = Math.round(b.conf);
+    add(topbar('THE BOARD'),
+      h('div', { 'class': 'box' }, h('div', { 'class': 'bar' }, h('span', null, 'CONFIDENCE'), h('span', { 'class': confCls(b.conf) }, confWord(b.conf))),
+        h('div', { 'class': 'meter' }, h('div', { style: 'width:' + w + '%;background:' + (w >= 55 ? 'var(--green)' : w >= 35 ? 'var(--yellow)' : 'var(--red)') })),
+        row('THIS SEASON\'S TARGET', b.target ? b.target.text : '-', 'y'), row('POSITION NOW', lg.table[c.id].p ? ord(pos) + ' (NEED ' + (b.target ? ord(b.target.pos) + ' OR BETTER' : '-') + ')' : '-'),
+        h('p', { 'class': 'small' }, b.conf < 25 ? 'THE CHAIRMAN IS LOSING PATIENCE. IF CONFIDENCE HITS ZERO YOU WILL BE SACKED.' : 'KEEP WINNING AND THE BOARD WILL BACK YOU WITH MONEY.')),
+      h('div', { 'class': 'row-btns' }, btn('ASK FOR TRANSFER FUNDS', function () { var r = G.askBoard('players'); msg.style.display = ''; msg.textContent = r.msg; autosave(); }),
+        btn('ASK FOR STADIUM MONEY', function () { var r = G.askBoard('stadium'); msg.style.display = ''; msg.textContent = r.msg; autosave(); })), msg);
+  };
+
+  // ---------- cups ----------
+  SCREENS.cups = function (k) {
+    var S = G.S, keys = Object.keys(G.CUPS); k = k || 'FA';
+    add(topbar('CUPS'), h('div', { 'class': 'chips' }, keys.map(function (x) { return btn(G.CUPS[x].name, function () { replace('cups', x); }, x === k ? 'on' : 'alt'); })));
+    var cup = S.cups[k], me = S.user;
+    if (!cup || !cup.rounds.length) { add(h('p', null, 'NOT RUNNING THIS SEASON.')); return; }
+    var inIt = cup.entrants.indexOf(me) >= 0, status;
+    if (!inIt) status = 'YOU ARE NOT IN THIS COMPETITION.';
+    else if (cup.winner === me) status = 'YOU WON IT!';
+    else {
+      var outR = null;
+      cup.rounds.forEach(function (r) { r.ties.forEach(function (t) { if ((t.h === me || t.a === me) && t.win != null && t.win !== me) outR = G.roundName(r.ties.length); }); });
+      status = outR ? 'KNOCKED OUT IN THE ' + outR + '.' : 'STILL IN IT!';
+    }
+    add(h('div', { 'class': 'box' + (status === 'STILL IN IT!' || status === 'YOU WON IT!' ? ' hl' : '') }, status, cup.winner != null ? h('div', { 'class': 'y' }, 'WINNERS: ' + club(cup.winner).name) : null));
+    cup.rounds.slice().reverse().forEach(function (r, i) {
+      var ties = i === 0 ? r.ties : r.ties.filter(function (t) { return t.h === me || t.a === me; });
+      if (!ties.length) return;
+      add(h('div', { 'class': 'c small' }, G.roundName(r.ties.length) + ' · WEEK ' + r.week));
+      add(h('div', { 'class': 'list small' }, ties.map(function (t) {
+        var mine = t.h === me || t.a === me;
+        return h('div', { 'class': 'item' + (mine ? ' me' : '') }, h('span', { 'class': 'grow right' + (t.win === t.h ? ' w' : '') }, club(t.h).name),
+          h('span', { style: 'width:3.6em;text-align:center' }, t.hg === null ? 'V' : t.hg + '-' + t.ag + (t.pen ? 'P' : '')),
+          h('span', { 'class': 'grow' + (t.win === t.a ? ' w' : '') }, club(t.a).name));
+      })));
+    });
+  };
+
+  // ---------- history ----------
+  SCREENS.history = function () {
+    var S = G.S;
+    add(topbar('HISTORY · ' + S.manager));
+    add(h('h2', null, 'TROPHIES: ' + S.trophies.length));
+    add(h('div', { 'class': 'list' }, S.trophies.map(function (t) { return h('div', { 'class': 'item' }, h('span', { 'class': 'y' }, '🏆'), h('span', { 'class': 'grow' }, t.comp), h('span', { 'class': 'small' }, t.season + '/' + String(t.season + 1).slice(2) + ' · ' + t.club)); })));
+    if (!S.trophies.length) add(h('p', { 'class': 'dim' }, 'NONE YET.'));
+    add(h('h2', null, 'SEASONS'));
+    add(h('div', { 'class': 'list' }, S.history.slice().reverse().map(function (x) {
+      return h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:4.2em' }, x.season + '/' + String(x.season + 1).slice(2)), h('span', { 'class': 'grow' }, x.club, h('br'), h('span', { 'class': 'small dim' }, x.league)), h('span', { 'class': 'w' }, ord(x.pos)));
+    })));
+    if (!S.history.length) add(h('p', { 'class': 'dim' }, 'YOUR FIRST SEASON IS UNDER WAY.'));
+  };
+
+  // ---------- sacked ----------
+  SCREENS.sacked = function () {
+    var offers = G.S.sackOffers || (G.S.sackOffers = G.jobOffers(false));
+    add(h('h1', { 'class': 'r' }, 'YOU\'RE SACKED!'),
+      h('div', { 'class': 'box' }, 'THE BOARD OF ' + G.userClub().name + ' HAVE RUN OUT OF PATIENCE. CLEAR YOUR DESK.'),
+      h('h2', null, 'JOB OFFERS'),
+      h('div', { 'class': 'list' }, offers.map(function (cid) {
+        var c = club(cid);
+        return h('div', { 'class': 'item', onclick: function () { G.S.sackOffers = null; G.takeJob(cid); autosave(); reset('hub'); } },
+          h('span', { 'class': 'grow' }, c.name, h('br'), h('span', { 'class': 'small dim' }, G.S.leagues[c.league].name)), h('span', { 'class': 'y' }, stars(c.str)));
+      })),
+      btn('GIVE UP AND RETIRE', function () { G.S.sackOffers = null; reset('title'); }, 'alt'));
+  };
+
   // ---------- end of season ----------
   SCREENS.seasonEnd = function (sm) {
     var c = G.userClub();
+    sound(sm.userPos === 1 ? 'win' : 'whistle');
     add(h('h1', null, 'SEASON ' + sm.season + '/' + String(sm.season + 1).slice(2) + ' OVER'),
       h('div', { 'class': 'box hl' }, 'YOU FINISHED ', h('span', { 'class': 'y' }, ord(sm.userPos)), ' IN THE ' + G.S.leagues[sm.userLeague].name + '.',
         sm.moves.filter(function (m) { return m.c === c.id; }).map(function (m) {
           return h('p', { 'class': m.up ? 'g' : 'r' }, m.up ? 'PROMOTED TO THE ' + G.S.leagues[m.to].name + '!' : 'RELEGATED TO THE ' + G.S.leagues[m.to].name + '.');
-        })),
-      h('h2', null, 'CHAMPIONS'),
-      h('div', { 'class': 'list' }, Object.keys(sm.tables).map(function (id) {
-        return h('div', { 'class': 'item' }, h('span', { 'class': 'grow c' }, LEAGUE_DATA.filter(function (l) { return l.id === id; })[0].name), h('span', { 'class': 'w' }, club(sm.tables[id][0]).name));
+        }),
+        sm.trophies.map(function (t) { return h('p', { 'class': 'y' }, '🏆 ' + t.comp + ' WINNERS!'); }),
+        sm.verdict ? h('p', { 'class': G.S.sacked ? 'r' : 'c' }, sm.verdict) : null,
+        sm.player ? h('p', { 'class': 'small' }, 'YOUR PLAYER OF THE SEASON: ' + sm.player.n + ' (' + sm.player.g + ' GOALS)') : null),
+      G.S.sacked ? btn('WHAT NOW? ►', function () { reset('sacked'); }, 'go') : null,
+      !G.S.sacked && sm.offers && sm.offers.length ? h('div', null, h('h2', null, 'BIGGER CLUBS WANT YOU'),
+        h('div', { 'class': 'list' }, sm.offers.map(function (cid) {
+          return h('div', { 'class': 'item', onclick: function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.querySelector('.small').textContent = 'TAP AGAIN TO ACCEPT'; return; } G.takeJob(cid); autosave(); reset('hub'); } },
+            h('span', { 'class': 'grow' }, club(cid).name, h('br'), h('span', { 'class': 'small dim' }, G.S.leagues[club(cid).league].name)), h('span', { 'class': 'y' }, stars(club(cid).str)));
+        }))) : null,
+      h('h2', null, 'CHAMPIONS & TOP SCORERS'),
+      h('div', { 'class': 'list small' }, Object.keys(sm.tables).map(function (id) {
+        var aw = sm.awards.filter(function (a) { return a.league === id; })[0];
+        return h('div', { 'class': 'item' }, h('span', { 'class': 'grow' }, h('span', { 'class': 'c' }, G.S.leagues[id].name), h('br'), aw ? '⚽ ' + aw.n + ' (' + aw.club + ') ' + aw.g : ''), h('span', { 'class': 'w' }, club(sm.tables[id][0]).name));
       })),
       h('h2', null, 'UP AND DOWN'),
       h('div', { 'class': 'list small' }, sm.moves.map(function (m) {
         return h('div', { 'class': 'item' + (m.c === c.id ? ' me' : '') }, h('span', { 'class': m.up ? 'g' : 'r' }, m.up ? '▲' : '▼'), h('span', { 'class': 'grow' }, club(m.c).name), h('span', { 'class': 'c' }, G.S.leagues[m.to].name));
       })),
-      btn('START ' + seasonName() + ' ►', function () { reset('hub'); }, 'go'));
+      !G.S.sacked ? btn('START ' + seasonName() + ' ►', function () { reset('hub'); }, 'go') : null);
   };
+
+  // ---------- retro sound ----------
+  var actx = null;
+  function sound(kind) {
+    if (!SOUND()) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var notes = { goal: [523, 659, 784, 1047], win: [392, 523, 659, 784], whistle: [1800, 1800], kick: [1500] }[kind] || [440];
+      notes.forEach(function (f, i) {
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = kind === 'whistle' || kind === 'kick' ? 'sine' : 'square'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.08, actx.currentTime + i * 0.12); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + i * 0.12 + 0.11);
+        o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + i * 0.12); o.stop(actx.currentTime + i * 0.12 + 0.12);
+      });
+    } catch (e) {}
+  }
+  function SOUND() { try { return localStorage.getItem('fm_sound') !== 'off'; } catch (e) { return true; } }
 
   return {
     start: function () {

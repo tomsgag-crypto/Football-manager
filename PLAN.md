@@ -27,8 +27,13 @@ Touch screen, works in portrait and landscape. Built as a web page inside an And
    (results, tables, fixtures, finances, injuries, promotion/relegation, ageing, youth, save slots).
 2. ✅ Match day: stick-figure pitch, pass/shot lines, ratings above heads, live subs, 2-minute matches.
 3. ✅ Tactics board (drag players, formations) and squad picking.
-4. Transfer windows: buying, selling, loans, AI clubs trading, contracts.
-5. Stadium upgrades and board investment.
-6. Domestic cups and European competitions.
-7. Board targets, sackings and job offers.
-8. Polish: sounds, end-of-season awards, history.
+4. ✅ Transfer windows: buying, selling, loans, AI clubs trading, contracts.
+5. ✅ Stadium upgrades and board investment.
+6. ✅ Domestic cups and European competitions.
+7. ✅ Board targets, sackings and job offers.
+8. ✅ Polish: sounds, end-of-season awards, history.
+
+## Version 1 notes
+
+- Not in v1: loans and player contracts (wages are fixed by rating).
+- Web version: `python3 tools/build_web.py out.html` bundles everything into one HTML file.
