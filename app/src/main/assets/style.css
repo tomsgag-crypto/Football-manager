@@ -195,3 +195,4 @@ table.ltable .form { text-align: left; } table.ltable .form span { letter-spacin
 .ycard, .rcard { display: inline-block; width: .5em; height: .7em; margin-left: .35em; vertical-align: middle; border: 1px solid #141018; }
 .ycard { background: #ffee33; } .rcard { background: #ff3333; }
 .mstats.tapbox { cursor: pointer; }
+.list .item.me { background: var(--dark); }

@@ -445,8 +445,16 @@ LiveMatch.prototype = {
     return true;
   },
   setFormation: function (t, f) {
-    t.formation = f; this.assign(t); this.place();
+    t.formation = f; this.assign(t); this.place();      // players move to the nearest fit; swap any you want afterwards
     this.say(this.minute(), t.club.name + ' SWITCH TO ' + f, 'c');
+  },
+  // Manager swaps two players' positions on the pitch
+  swapPos: function (t, a, b) {
+    var i = t.on.indexOf(a), j = t.on.indexOf(b);
+    if (i < 0 || j < 0) return;
+    t.on[i] = b; t.on[j] = a;
+    this.assign(t, true); this.place();
+    this.say(this.minute(), this.short(a) + ' AND ' + this.short(b) + ' SWAP POSITIONS', 'c');
   },
   setTactics: function (t, ment, pass) {
     if (ment != null) t.ment = ment;

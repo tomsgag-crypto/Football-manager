@@ -137,6 +137,31 @@ var UI = (function () {
   function row(a, b, cls) { return h('div', { 'class': 'bar' }, h('span', null, a), h('span', { 'class': cls || 'w' }, b)); }
 
   // ---------- hub ----------
+  // ---------- top scorers and top performers (average match rating) ----------
+  SCREENS.leaders = function (o) {
+    var S = G.S, c = club(S.user);
+    add(topbar('TOP PLAYERS'));
+    add(h('div', { 'class': 'chips' }, btn('MY TEAM', function () { replace('leaders', { lg: o.lg, mine: true }); }, o.mine ? 'on' : 'alt'),
+      Object.keys(S.leagues).map(function (id) { return btn(S.leagues[id].short || S.leagues[id].name, function () { replace('leaders', { lg: id, mine: false }); }, !o.mine && o.lg === id ? 'on' : 'alt'); })));
+    var pool = (o.mine ? c.squad : [].concat.apply([], S.leagues[o.lg].clubs.map(function (cid) { return S.clubs[cid].squad; })))
+      .map(function (id) { return S.players[id]; }).filter(Boolean);
+    add(h('h2', { 'class': 'c' }, o.mine ? c.name : S.leagues[o.lg].name));
+    var most = pool.reduce(function (a, p) { return Math.max(a, p.rn || 0); }, 0), minGames = o.mine ? 1 : Math.max(1, Math.round(most * 0.4));
+    function row(p, i, val, cls) {
+      return h('div', { 'class': 'item' + (p.c === S.user ? ' me' : ''), onclick: function () { go('player', p.id); } }, h('span', { 'class': 'dim', style: 'width:1.6em' }, i + 1),
+        h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · ' + (p.rn || 0) + ' GAMES')),
+        h('span', { 'class': 'num ' + cls, style: 'font-size:1.3em' }, val));
+    }
+    var scorers = pool.filter(function (p) { return p.g > 0; }).sort(function (a, b) { return b.g - a.g || (a.rn || 0) - (b.rn || 0); }).slice(0, 20);
+    var perf = pool.filter(function (p) { return (p.rn || 0) >= minGames; }).sort(function (a, b) { return b.rs / b.rn - a.rs / a.rn; }).slice(0, 20);
+    var cols = h('div', { 'class': 'split' });
+    cols.appendChild(h('div', { 'class': 'list' }, h('div', { 'class': 'c' }, 'TOP SCORERS (ALL GAMES)'),
+      scorers.length ? scorers.map(function (p, i) { return row(p, i, p.g, 'y'); }) : h('div', { 'class': 'dim' }, 'NO GOALS YET')));
+    cols.appendChild(h('div', { 'class': 'list' }, h('div', { 'class': 'c' }, 'TOP PERFORMERS (AVG RATING' + (minGames > 1 ? ', ' + minGames + '+ GAMES' : '') + ')'),
+      perf.length ? perf.map(function (p, i) { var v = p.rs / p.rn; return row(p, i, v.toFixed(2), mrCls(v)); }) : h('div', { 'class': 'dim' }, 'NO GAMES PLAYED YET')));
+    add(cols);
+  };
+
   SCREENS.hub = function () {
     var S = G.S, c = G.userClub(), lg = G.userLeague();
     if (S.sacked) { replace('sacked'); return; }
@@ -155,6 +180,11 @@ var UI = (function () {
     if (G.windowOpen()) left.appendChild(h('div', { 'class': 'box small' + ((S.offers || []).length ? ' tapbox' : ''), style: 'border-color:var(--green)',
         onclick: function () { go('transfers', (S.offers || []).length ? 'offers' : 'buy'); } }, h('span', { 'class': 'g' }, 'TRANSFER WINDOW OPEN'),
       (S.offers || []).length ? h('span', { 'class': 'y' }, ' · ' + S.offers.length + ' OFFER' + (S.offers.length > 1 ? 'S' : '') + ' FOR YOUR PLAYERS - TAP TO SEE ►') : h('span', { 'class': 'dim' }, ' · TAP TO BUY ►')));
+    else if (!G.seasonOver()) {
+      var nw = G.WINDOWS.filter(function (w) { return w[0] > S.week; })[0], wk = nw ? nw[0] - S.week : G.WEEKS - S.week + 1;
+      left.appendChild(h('div', { 'class': 'box small' }, h('span', { 'class': 'dim' }, 'TRANSFER WINDOW SHUT · '),
+        h('span', { 'class': 'y' }, (nw ? 'JANUARY' : 'SUMMER') + ' WINDOW OPENS IN ' + wk + (wk === 1 ? ' WEEK' : ' WEEKS'))));
+    }
     var exp = G.expiring(c);
     if (exp.length && !G.seasonOver()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--orange)', onclick: function () { go('squad'); } },
       h('span', { 'class': 'o' }, exp.length + ' CONTRACT' + (exp.length > 1 ? 'S' : '') + ' ENDING THIS SEASON ►'), h('div', null, exp.slice(0, 4).map(function (p) { return p.n; }).join(', '))));
@@ -193,6 +223,7 @@ var UI = (function () {
       btn('STADIUM', function () { go('stadium'); }),
       btn('BOARD', function () { go('board'); }),
       btn('HISTORY', function () { go('history'); }),
+      btn('TOP PLAYERS', function () { go('leaders', { lg: c.league, mine: false }); }),
       btn('SAVE', function () { go('save'); }, 'alt'),
       btn('QUIT', function () { autosave(); reset('title'); }, 'alt'));
     main.appendChild(left); main.appendChild(menu);
@@ -671,11 +702,16 @@ var UI = (function () {
       })));
       panel.appendChild(tacticChips(ut.ment, ut.pass, function (mt, ps) { m.setTactics(ut, mt, ps); refresh(); drawPanel(); }));
       var cols = h('div', { 'class': 'split' });
-      var onL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'ON THE PITCH (TAP ONE)'),
+      var onL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'ON THE PITCH: TAP ONE, THEN A SUB TO BRING ON OR ANOTHER PLAYER TO SWAP POSITIONS'),
         h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'MATCH')));
       ut.on.forEach(function (id, i) {
         var p = m.P(id), f = Math.round(m.fit(ut, id));
-        onL.appendChild(h('div', { 'class': 'item' + (selOut === id ? ' sel' : ''), onclick: function () { selOut = id; drawPanel(); } },
+        onL.appendChild(h('div', { 'class': 'item' + (selOut === id ? ' sel' : ''), onclick: function () {
+            if (selOut === id) selOut = null;                                         // tap again to unselect
+            else if (selOut != null && ut.on.indexOf(selOut) >= 0) { m.swapPos(ut, selOut, id); selOut = null; refresh(); }   // second player: swap positions
+            else selOut = id;
+            drawPanel();
+          } },
           h('span', { 'class': 'pos pos' + ut.slots[i] }, ut.slots[i]), h('span', { 'class': 'grow' }, p.n),
           ut.injured[id] ? h('span', { 'class': 'r small cf' }, 'INJ') : h('span', { 'class': 'small cf ' + fitCls(f) }, f + '%'),
           h('span', { 'class': 'num cr ' + mrCls(ut.mr[id]) }, ut.mr[id].toFixed(1))));
