@@ -301,7 +301,8 @@ var UI = (function () {
     var sel = null, drag = null;
     var board = h('div', { 'class': 'board' }), side = h('div', { 'class': 'list reserves' });
     var info = h('div', { 'class': 'small c' });
-    var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, h('div', { 'class': 'c small' }, 'RESERVES'), side));
+    var benchBox = h('div', { 'class': 'list reserves benchl' });
+    var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, benchBox, h('div', { 'class': 'c small' }, 'RESERVES · TAP + TO PUT ON THE BENCH'), side));
     var chips = h('div', { 'class': 'chips' }), style = h('div');
     var asst = h('div', { 'class': 'box asst' });
     add(topbar('TACTICS'), asst, chips, style, info,
@@ -325,6 +326,9 @@ var UI = (function () {
       if ((ia < 0 && pa.inj > 0) || (ib < 0 && pb.inj > 0)) { info.textContent = 'INJURED PLAYERS CAN\'T BE PICKED.'; info.className = 'small r'; return; }
       if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
       else if (ia >= 0) c.xi[ia] = b; else c.xi[ib] = a;
+      // a sub moved into the team: the player he replaced takes his place on the bench
+      var bn = c.bench || [], out = ia >= 0 && ib < 0 ? a : ib >= 0 && ia < 0 ? b : null, inn = out === a ? b : a;
+      if (out != null && bn.indexOf(inn) >= 0) bn[bn.indexOf(inn)] = out;
       autosave();
     }
     function tap(id) {
@@ -363,19 +367,39 @@ var UI = (function () {
       });
       info.className = 'small c';
       info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION.';
+      // substitutes' bench: your picks (B), with the assistant filling any empty places
+      c.bench = (c.bench || []).filter(function (id) { var p = plr(id); return p && p.c === c.id && c.xi.indexOf(id) < 0; });
+      var shown = G.benchFor(c, c.xi);
+      benchBox.innerHTML = '';
+      benchBox.appendChild(h('div', { 'class': 'bar small' }, h('span', { 'class': 'c' }, 'SUBS BENCH (' + shown.length + '/7)'),
+        h('span', null, btn('CLEAR', function () { c.bench = []; autosave(); draw(); }, 'alt mini'), ' ', btn('LOCK IN', function () { c.bench = shown.slice(); autosave(); draw(); }, 'alt mini'))));
+      shown.forEach(function (id) {
+        var p = plr(id), picked = c.bench.indexOf(id) >= 0;
+        benchBox.appendChild(h('div', { 'class': 'item' + (sel === id ? ' sel' : ''), 'data-pid': id },
+          h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)')),
+          h('span', { 'class': 'small dim' }, p.a + 'Y'), h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
+          h('button', { 'class': 'mini alt', 'data-bench': id, onclick: function () { if (picked) c.bench.splice(c.bench.indexOf(id), 1); else { c.bench = shown.filter(function (x) { return x !== id; }); } autosave(); draw(); } }, '−')));
+      });
       side.innerHTML = '';
-      c.squad.filter(function (id) { return c.xi.indexOf(id) < 0; }).map(plr)
+      c.squad.filter(function (id) { return c.xi.indexOf(id) < 0 && shown.indexOf(id) < 0; }).map(plr)
         .sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; })
         .forEach(function (p) {
           side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
             h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
             h('span', { 'class': 'small dim' }, p.a + 'Y'),
-            p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r)));
+            p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : p.ban > 0 ? h('span', { 'class': 'r small' }, 'BAN') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
+            p.inj > 0 || p.ban > 0 ? null : h('button', { 'class': 'mini alt', 'data-bench': p.id, onclick: function () {
+              // bench full: drop the last assistant pick (or your last pick) to make room
+              var picks = c.bench.slice();
+              if (picks.length >= 7) picks.pop();
+              picks.push(p.id); c.bench = picks; autosave(); draw();
+            } }, '+')));
         });
     }
     // dragging with a finger: a ghost follows, drop it on another player
     function pidAt(x, y) { var e = document.elementFromPoint(x, y); while (e && !(e.dataset && e.dataset.pid)) e = e.parentElement; return e ? +e.dataset.pid : null; }
     area.addEventListener('pointerdown', function (e) {
+      if (e.target.closest && e.target.closest('[data-bench]')) return;      // the +/− bench buttons
       var id = pidAt(e.clientX, e.clientY); if (id == null) return;
       drag = { id: id, x: e.clientX, y: e.clientY, moved: false, ghost: null };
     });

@@ -20,11 +20,7 @@ function LiveMatch(hId, aId, userId) {
   var strs = [hId, aId].map(function (cid) { return G.strength(S.clubs[cid]); });
   this.teams = [hId, aId].map(function (cid, side) {
     var c = S.clubs[cid], xi = G.lineup(c), user = cid === userId;
-    var bench = G.available(c).filter(function (p) { return xi.indexOf(p.id) < 0; })
-      .sort(function (a, b) { return G.formRating(b) - G.formRating(a); });
-    var gk = bench.filter(function (p) { return p.p === 'G'; })[0];       // keep a keeper on the bench
-    var bb = bench.filter(function (p) { return p !== gk; }).slice(0, gk ? 6 : 7);
-    if (gk) bb.unshift(gk);
+    var bb = G.benchFor(c, xi).map(function (id) { return G.S.players[id]; });
     // computer managers pick a style: go for it against weaker sides, sit back against stronger ones
     var gap = strs[side] - strs[1 - side];
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),

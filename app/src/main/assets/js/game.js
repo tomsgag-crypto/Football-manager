@@ -222,6 +222,17 @@ var G = (function () {
     return slots;
   }
   // The user's chosen XI in slot order; injured or departed players are replaced in their slot
+  // The 7 substitutes: the manager's own picks first, then the assistant fills any gaps (always with a keeper if possible)
+  function benchFor(c, xi) {
+    xi = xi || lineup(c);
+    var ok = function (p) { return p && p.c === c.id && p.inj <= 0 && !(p.ban > 0) && xi.indexOf(p.id) < 0; };
+    var mine = (c.bench || []).map(function (id) { return S.players[id]; }).filter(ok).slice(0, 7);
+    var rest = available(c).filter(function (p) { return ok(p) && mine.indexOf(p) < 0; }).sort(function (a, b) { return formRating(b) - formRating(a); });
+    var out = mine.slice();
+    if (!out.some(function (p) { return p.p === 'G'; }) && out.length < 7) { var gk = rest.filter(function (p) { return p.p === 'G'; })[0]; if (gk) { out.unshift(gk); rest.splice(rest.indexOf(gk), 1); } }
+    while (out.length < 7 && rest.length) out.push(rest.shift());
+    return out.map(function (p) { return p.id; });
+  }
   function lineup(c) {
     if (!c.xi || c.xi.length !== 11) return autoXI(c);
     var slots = slotList(c.formation), used = {};
@@ -856,7 +867,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, formRating: formRating, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
+    lineup: lineup, autoXI: autoXI, formRating: formRating, benchFor: benchFor, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
