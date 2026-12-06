@@ -181,7 +181,7 @@ var UI = (function () {
         onclick: function () { go('transfers', (S.offers || []).length ? 'offers' : 'buy'); } }, h('span', { 'class': 'g' }, 'TRANSFER WINDOW OPEN'),
       (S.offers || []).length ? h('span', { 'class': 'y' }, ' · ' + S.offers.length + ' OFFER' + (S.offers.length > 1 ? 'S' : '') + ' FOR YOUR PLAYERS - TAP TO SEE ►') : h('span', { 'class': 'dim' }, ' · TAP TO BUY ►')));
     else if (!G.seasonOver()) {
-      var nw = G.WINDOWS.filter(function (w) { return w[0] > S.week; })[0], wk = nw ? nw[0] - S.week : G.WEEKS - S.week + 1;
+      var nw = G.WINDOWS.filter(function (w) { return w[0] > S.week; })[0], wk = nw ? nw[0] - S.week : G.WEEKS + G.PO_WEEKS - S.week + 1;
       left.appendChild(h('div', { 'class': 'box small' }, h('span', { 'class': 'dim' }, 'TRANSFER WINDOW SHUT · '),
         h('span', { 'class': 'y' }, (nw ? 'JANUARY' : 'SUMMER') + ' WINDOW OPENS IN ' + wk + (wk === 1 ? ' WEEK' : ' WEEKS'))));
     }
@@ -241,6 +241,7 @@ var UI = (function () {
     add(h('div', { 'class': 'c' }, fx.name + (fx.round ? ' · ' + fx.round : '')),
       h('h1', { 'class': won ? 'g' : drew ? 'y' : 'r' }, won ? 'VICTORY!' : drew ? 'A DRAW' : 'DEFEAT'),
       h('div', { 'class': 'box' }, h('div', { 'class': 'score' }, h('div', { 'class': 'right w' }, club(f.h).name), h('div', null, h('span', { 'class': 'big' }, f.hg + ' - ' + f.ag)), h('div', { 'class': 'w' }, club(f.a).name)),
+        f.agg ? h('p', { 'class': 'center c' }, 'AGGREGATE ' + club(f.h).name + ' ' + f.agg[0] + '-' + f.agg[1] + ' ' + club(f.a).name + (f.pen ? '' : ' · ' + club(f.win).name + ' GO THROUGH')) : null,
         f.pen ? h('p', { 'class': 'center y' }, club(f.win).name + ' WIN ' + Math.max(f.pens[0], f.pens[1]) + '-' + Math.min(f.pens[0], f.pens[1]) + ' ON PENALTIES') : null,
         a.res.crowd ? h('p', { 'class': 'center small' }, 'CROWD: ' + a.res.crowd.toLocaleString('en-GB')) : null),
       eventList(a.res.ev, club(f.h), club(f.a)),
@@ -809,7 +810,7 @@ var UI = (function () {
     add(h('div', { 'class': 'chips' }, Object.keys(G.S.leagues).map(function (id) {
       return btn(G.S.leagues[id].name, function () { replace('table', id); }, id === lid ? 'on' : 'alt');
     })));
-    var n = lg.clubs.length, upN = { ENG2: 3, ENG3: 3, ENG4: 4 }[lid] || 0, downN = { ENG1: 3, ENG2: 3, ENG3: 4 }[lid] || 0;
+    var n = lg.clubs.length, pr = G.PROMO[lid], upN = pr ? pr.auto : 0, poA = pr ? pr.po[0] - 1 : -1, poB = pr ? pr.po[1] - 1 : -1, downN = { ENG1: 3, ENG2: 3, ENG3: 4 }[lid] || 0;
     // home and away records, worked out from the results played so far
     var rec = {};
     lg.clubs.forEach(function (c) { rec[c] = { h: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }, a: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 } }; });
@@ -828,7 +829,7 @@ var UI = (function () {
         ['W', 'D', 'L', 'F', 'A', 'PTS'].map(function (x, i) { return h('th', { 'class': 'o' + (i === 0 ? ' sep' : '') }, x); }),
         h('th', { 'class': 'sep' }, 'FORM')));
     G.sortedTable(lg).forEach(function (cid, i) {
-      var t = lg.table[cid], r = rec[cid], cls = (cid === G.S.user ? 'me ' : '') + (i < upN ? 'up' : i >= n - downN ? 'down' : '');
+      var t = lg.table[cid], r = rec[cid], cls = (cid === G.S.user ? 'me ' : '') + (i < upN ? 'up' : i >= poA && i <= poB ? 'po' : i >= n - downN ? 'down' : '');
       function part(x) { return [x.w, x.d, x.l, x.gf, x.ga].map(function (v, j) { return h('td', { 'class': j === 0 ? 'sep' : '' }, v); }).concat([h('td', { 'class': 'w' }, x.pts)]); }
       tb.appendChild(h('tr', { 'class': cls }, h('td', { 'class': 'club stk1' }, h('span', { 'class': 'pn' }, i + 1), club(cid).name),
         h('td', { 'class': 'sep' }, t.p), h('td', null, gd(t)), h('td', { 'class': 'w' }, t.pts),
@@ -836,6 +837,8 @@ var UI = (function () {
         part(r.h), part(r.a),
         h('td', { 'class': 'sep form' }, (t.form || '').split('').map(function (c) { return h('span', { 'class': c === 'W' ? 'g' : c === 'L' ? 'r' : 'y' }, c); }))));
     });
+    if (pr) add(h('div', { 'class': 'small' }, h('span', { 'class': 'g' }, '■ PROMOTED'), '  ', h('span', { 'class': 'y' }, '■ PLAY-OFFS (' + pr.po[0] + 'TH-' + pr.po[1] + 'TH)'), '  ', h('span', { 'class': 'r' }, '■ RELEGATED')));
+    else if (downN) add(h('div', { 'class': 'small' }, h('span', { 'class': 'r' }, '■ RELEGATED')));
     add(h('div', { 'class': 'small c' }, 'SWIPE ACROSS FOR HOME AND AWAY RECORDS'), h('div', { 'class': 'scroll' }, tb));
   };
 
@@ -1073,18 +1076,18 @@ var UI = (function () {
     else if (cup.winner === me) status = 'YOU WON IT!';
     else {
       var outR = null;
-      cup.rounds.forEach(function (r) { r.ties.forEach(function (t) { if ((t.h === me || t.a === me) && t.win != null && t.win !== me) outR = G.roundName(r.ties.length); }); });
+      cup.rounds.forEach(function (r) { r.ties.forEach(function (t) { if ((t.h === me || t.a === me) && t.win != null && t.win !== me) outR = G.roundLabel(r); }); });
       status = outR ? 'KNOCKED OUT IN THE ' + outR + '.' : 'STILL IN IT!';
     }
     add(h('div', { 'class': 'box' + (status === 'STILL IN IT!' || status === 'YOU WON IT!' ? ' hl' : '') }, status, cup.winner != null ? h('div', { 'class': 'y' }, 'WINNERS: ' + club(cup.winner).name) : null));
     cup.rounds.slice().reverse().forEach(function (r, i) {
       var ties = i === 0 ? r.ties : r.ties.filter(function (t) { return t.h === me || t.a === me; });
       if (!ties.length) return;
-      add(h('div', { 'class': 'c small' }, G.roundName(r.ties.length) + ' · WEEK ' + r.week));
+      add(h('div', { 'class': 'c small' }, G.roundLabel(r) + ' · WEEK ' + r.week));
       add(h('div', { 'class': 'list small' }, ties.map(function (t) {
         var mine = t.h === me || t.a === me;
         return h('div', { 'class': 'item' + (mine ? ' me' : '') }, h('span', { 'class': 'grow right' + (t.win === t.h ? ' w' : '') }, club(t.h).name),
-          h('span', { style: 'width:3.6em;text-align:center' }, t.hg === null ? 'V' : t.hg + '-' + t.ag + (t.pen ? 'P' : '')),
+          h('span', { style: 'width:3.6em;text-align:center' }, t.hg === null ? 'V' : t.hg + '-' + t.ag + (t.pen ? 'P' : '') + (t.agg ? ' (' + t.agg[0] + '-' + t.agg[1] + ')' : '')),
           h('span', { 'class': 'grow' + (t.win === t.a ? ' w' : '') }, club(t.a).name));
       })));
     });
