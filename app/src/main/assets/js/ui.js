@@ -134,6 +134,9 @@ var UI = (function () {
     var left = h('div', { 'class': 'list', style: 'gap:10px' });
     if (G.windowOpen()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--green)' }, h('span', { 'class': 'g' }, 'TRANSFER WINDOW OPEN'),
       (S.offers || []).length ? h('span', { 'class': 'y' }, ' · ' + S.offers.length + ' OFFER' + (S.offers.length > 1 ? 'S' : '') + ' FOR YOUR PLAYERS') : null));
+    var exp = G.expiring(c);
+    if (exp.length && !G.seasonOver()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--orange)', onclick: function () { go('squad'); } },
+      h('span', { 'class': 'o' }, exp.length + ' CONTRACT' + (exp.length > 1 ? 'S' : '') + ' ENDING THIS SEASON ►'), h('div', null, exp.slice(0, 4).map(function (p) { return p.n; }).join(', '))));
     if (G.seasonOver()) {
       left.appendChild(h('div', { 'class': 'box hl' }, h('h2', null, 'THE SEASON IS OVER'), h('p', null, 'YOU FINISHED ' + ord(pos) + ' IN THE ' + lg.name + '.')));
       left.appendChild(btn('END OF SEASON ►', function () { var sm = G.endSeason(); autosave(); go('seasonEnd', sm); }, 'go'));
@@ -508,12 +511,13 @@ var UI = (function () {
   SCREENS.squad = function () {
     var c = G.userClub(), xi = G.lineup(c);
     add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
-      h('div', { 'class': 'bar small c' }, h('span', null, '★ = IN TEAM'), h('span', null, 'AGE  RAT')));
+      h('div', { 'class': 'bar small c' }, h('span', null, '★ IN TEAM · LAST YR = CONTRACT ENDS'), h('span', null, 'AGE RAT')));
     var l = h('div', { 'class': 'list' });
     c.squad.map(plr).sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; }).forEach(function (p) {
       l.appendChild(h('div', { 'class': 'item', onclick: function () { go('player', p.id); } },
         h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'y', style: 'width:1em' }, xi.indexOf(p.id) >= 0 ? '★' : ''),
         h('span', { 'class': 'grow' }, p.n), p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ ' + p.inj + 'W') : null,
+        G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o small' }, 'LAST YR') : null,
         h('span', { 'class': 'num' }, p.a), h('span', { 'class': 'num w' }, p.r)));
     });
     add(l);
@@ -604,8 +608,16 @@ var UI = (function () {
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
       h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('POTENTIAL', potTxt),
-        row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'), row('APPEARANCES', p.ap), row('GOALS', p.g),
+        row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
+        row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
+        row('APPEARANCES', p.ap), row('GOALS', p.g),
         row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')), msg);
+    if (mine && G.yearsLeft(p) <= 2) {
+      add(h('div', { 'class': 'c small' }, G.yearsLeft(p) <= 1 ? 'HIS CONTRACT ENDS THIS SEASON. RENEW IT OR HE LEAVES FOR FREE IN THE SUMMER.' : 'RENEW HIS CONTRACT:'),
+        h('div', { 'class': 'row-btns' }, [1, 2, 3].map(function (y) {
+          return btn('+' + y + (y === 1 ? ' YEAR' : ' YEARS'), function () { var err = G.renew(pid, y); if (err) { say(err); return; } autosave(); replace('player', pid); }, y === 2 ? 'go' : 'alt');
+        })));
+    }
     if (!mine) {
       var ask = G.askingPrice(p);
       add(h('div', { 'class': 'box hl' }, row('ASKING PRICE', money(ask), 'y'), row('YOUR BUDGET', money(G.userClub().budget)),

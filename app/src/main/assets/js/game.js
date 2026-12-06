@@ -52,7 +52,7 @@ var G = (function () {
     var age = young ? irand(17, 20) : clamp(Math.round(26 + gauss() * 4), 18, 35);
     var r = clamp(Math.round(base + gauss() * 3 - (young ? 8 : 0)), 25, 94);
     var pot = age < 24 ? clamp(r + irand(2, 14), r, 96) : r;
-    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0 };
+    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)) };
     S.players[p.id] = p;
     club.squad.push(p.id);
     return p;
@@ -116,7 +116,7 @@ var G = (function () {
     Object.keys(S.players).forEach(function (k) { S.players[k].g = 0; S.players[k].ap = 0; });
     S.offers = [];
     setupCups();
-    if (S.user != null) { setTarget(); news('The summer transfer window is open until week ' + WINDOWS[0][1] + '.'); }
+    if (S.user != null) { setTarget(); news('The summer transfer window is open until week ' + WINDOWS[0][1] + '.'); contractReminder(); }
   }
   // Which round (if any) a league plays in a given week: rounds are spread across the 46 weeks
   function roundForWeek(lg, week) {
@@ -315,7 +315,7 @@ var G = (function () {
       S.offers = [];
       news('The transfer window has closed.');
     }
-    if (S.week + 1 === WINDOWS[1][0]) news('The January transfer window is now open.');
+    if (S.week + 1 === WINDOWS[1][0]) { news('The January transfer window is now open.'); contractReminder(); }
     boardWeekly();
     S.week++;
     return { league: results, cups: cupResults };
@@ -397,7 +397,7 @@ var G = (function () {
   function windowOpen() { return WINDOWS.some(function (w) { return S.week >= w[0] && S.week <= w[1]; }); }
   function askingPrice(p, xiCache) {
     var c = S.clubs[p.c], xi = xiCache ? (xiCache[c.id] || (xiCache[c.id] = lineup(c))) : lineup(c);
-    return roundMoney(value(p) * (xi.indexOf(p.id) >= 0 ? 1.35 : 1.05));
+    return roundMoney(value(p) * (xi.indexOf(p.id) >= 0 ? 1.35 : 1.05) * (p.ct <= S.season ? 0.6 : 1));
   }
   function weakestStarter(c, pos) {
     var xi = lineup(c), slots = slotList(c.formation), worst = null;
@@ -408,7 +408,7 @@ var G = (function () {
     var from = S.clubs[p.c];
     from.squad.splice(from.squad.indexOf(p.id), 1);
     if (from.xi) { var i = from.xi.indexOf(p.id); if (i >= 0) from.xi.splice(i, 1); if (from.xi.length !== 11) from.xi = null; }
-    to.squad.push(p.id); p.c = to.id;
+    to.squad.push(p.id); p.c = to.id; p.ct = S.season + irand(2, 4);
     from.cash += fee; from.budget += fee; from.fin.transfers += fee;
     to.cash -= fee; to.budget = Math.max(0, to.budget - fee); to.fin.transfers -= fee;
     S.transfers.unshift({ s: S.season, w: S.week, pid: p.id, n: p.n, from: from.id, to: to.id, fee: fee });
@@ -498,6 +498,37 @@ var G = (function () {
       if (best.fee >= 15e6 || c.league === lg || S.clubs[fromId].league === lg)
         news('TRANSFER: ' + best.q.n + ' joins ' + c.name + ' from ' + S.clubs[fromId].name + ' for ' + money(best.fee) + '.');
     });
+  }
+
+  // ---------- contracts ----------
+  // p.ct is the last season of a player's deal (e.g. 2027 = ends summer 2028)
+  function yearsLeft(p) { return p.ct - S.season + 1; }
+  function renew(pid, years) {
+    var p = S.players[pid];
+    if (p.a >= 33 && years > 1) return p.n + ' IS ' + p.a + ' - HE CAN ONLY HAVE ONE YEAR.';
+    p.ct = S.season + years;
+    news(p.n + ' signs a new ' + years + '-year contract.');
+    return null;
+  }
+  function expiring(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.ct <= S.season; }); }
+  // End of season: deals that have run out
+  function expireContracts() {
+    S.clubs.forEach(function (c) {
+      c.squad.slice().forEach(function (id) {
+        var p = S.players[id];
+        if (p.ct > S.season) return;
+        if (c.id === S.user) {
+          if (c.squad.length <= 16) { p.ct = S.season + 1; news(p.n + "'s contract ran out, but you were short of players so he stayed for a year."); return; }
+          news(p.n + ' has left on a free transfer. His contract ran out.');
+        } else if (Math.random() < 0.75 && p.a < 34) { p.ct = S.season + irand(1, 3); return; }
+        c.squad.splice(c.squad.indexOf(id), 1); delete S.players[id];
+        if (c.xi && c.xi.indexOf(id) >= 0) c.xi = null;
+      });
+    });
+  }
+  function contractReminder() {
+    var list = expiring(userClub());
+    if (list.length) news('Contracts ending this season: ' + list.map(function (p) { return p.n; }).join(', ') + '. Renew them from the SQUAD screen or they will leave for free.');
   }
 
   // ---------- stadium ----------
@@ -625,6 +656,7 @@ var G = (function () {
     summary.moves.forEach(function (m) { if (m.c === S.user) boardChange(m.up ? 25 : -30); });
     if (S.board.conf < 15) { S.sacked = true; verdict = 'THE BOARD HAVE SACKED YOU.'; }
     summary.verdict = verdict;
+    expireContracts();
     // ageing, development, retirements, youth, new budgets
     S.clubs.forEach(function (c) {
       c.squad.slice().forEach(function (id) {
@@ -674,7 +706,14 @@ var G = (function () {
     } catch (e) { return false; }
   }
   function load(slot) {
-    try { var x = JSON.parse(localStorage.getItem(slot)); if (x && x.clubs && x.v >= 2) { S = x; return true; } } catch (e) {}
+    try {
+      var x = JSON.parse(localStorage.getItem(slot));
+      if (x && x.clubs && x.v >= 2) {
+        S = x;
+        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); });
+        return true;
+      }
+    } catch (e) {}
     return false;
   }
   function meta(slot) { try { return JSON.parse(localStorage.getItem(slot + '_meta')); } catch (e) { return null; } }
@@ -688,7 +727,7 @@ var G = (function () {
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
-    askBoard: askBoard, jobOffers: jobOffers, takeJob: takeJob,
+    askBoard: askBoard, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
     news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
     chooseClub: function (id) {
       S.user = id; S.board = { conf: 60, target: null };
