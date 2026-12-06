@@ -112,6 +112,7 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
   .mside { width: 32%; justify-content: flex-end; }
   .mside .ctrls { flex-direction: column; }
   .mside .comm { flex: 1; overflow: hidden; }
+  .mstats .srow.more { display: grid; }
   .hint { display: none; }
 }
 
@@ -175,3 +176,17 @@ table.ltable .form { text-align: left; } table.ltable .form span { letter-spacin
 .flt { display: flex; flex-direction: column; gap: 2px; }
 .flt select { font: inherit; font-size: .9em; background: var(--dark); color: var(--white); border: 2px solid var(--text); padding: 8px 6px; min-height: 44px; border-radius: 0; }
 @media (orientation: landscape) and (min-width: 600px), (min-width: 760px) { .filters { grid-template-columns: repeat(3, 1fr); } }
+
+.tapbox { cursor: pointer; } .tapbox:active { background: var(--dark); }
+.item.offer button { min-height: 40px; padding: 4px 10px; margin-left: 6px; }
+
+/* team colours and match stats */
+.kit { display: inline-block; width: .8em; height: .8em; border: 2px solid var(--bg); border-bottom: 4px solid; vertical-align: middle; outline: 1px solid rgba(255,255,255,.4); }
+.mstats { display: flex; flex-direction: column; gap: 2px; font-size: .78em; }
+.srow { display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 8px; align-items: center; }
+.srow .sl { color: var(--cyan); text-align: center; } .srow .sv { white-space: nowrap; }
+.srow .sbar { grid-column: 1 / -1; display: flex; height: 4px; background: var(--dark); }
+.srow .sbar i { display: block; height: 100%; }
+.mstats .srow.more { display: none; }
+.mstats.full { font-size: .9em; gap: 6px; } .mstats.full .srow.more { display: grid; }
+@media (orientation: landscape) and (max-height: 560px) { .mstats .srow.more { display: grid; } .mstats { font-size: .7em; } }
