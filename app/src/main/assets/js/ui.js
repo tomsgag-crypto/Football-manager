@@ -604,16 +604,33 @@ var UI = (function () {
       return btn(G.S.leagues[id].name, function () { replace('table', id); }, id === lid ? 'on' : 'alt');
     })));
     var n = lg.clubs.length, upN = { ENG2: 3, ENG3: 3, ENG4: 4 }[lid] || 0, downN = { ENG1: 3, ENG2: 3, ENG3: 4 }[lid] || 0;
-    var tb = h('table', null, h('tr', null, h('th', null, '#'), h('th', { 'class': 'club' }, 'CLUB'), h('th', null, 'P'),
-      h('th', { 'class': 'wide' }, 'W'), h('th', { 'class': 'wide' }, 'D'), h('th', { 'class': 'wide' }, 'L'), h('th', { 'class': 'wide' }, 'F'), h('th', { 'class': 'wide' }, 'A'),
-      h('th', null, 'GD'), h('th', null, 'PTS')));
+    // home and away records, worked out from the results played so far
+    var rec = {};
+    lg.clubs.forEach(function (c) { rec[c] = { h: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }, a: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 } }; });
+    function addRec(r, f, a) { r.gf += f; r.ga += a; if (f > a) { r.w++; r.pts += 3; } else if (f === a) { r.d++; r.pts++; } else r.l++; }
+    (lg.rounds || []).forEach(function (rd) { rd.forEach(function (f) {
+      if (f.hg == null || !rec[f.h] || !rec[f.a]) return;
+      addRec(rec[f.h].h, f.hg, f.ag); addRec(rec[f.a].a, f.ag, f.hg);
+    }); });
+    function gd(x) { var d = x.gf - x.ga; return (d > 0 ? '+' : '') + d; }
+    function grp(label, cls) { return h('th', { colspan: 6, 'class': 'grp ' + cls }, label); }
+    var tb = h('table', { 'class': 'ltable' },
+      h('tr', null, h('th', { 'class': 'club stk1' }, ''), h('th', { colspan: 3, 'class': 'grp' }, ''), h('th', { colspan: 5, 'class': 'grp' }, 'OVERALL'), grp('HOME', 'c'), grp('AWAY', 'o'), h('th', null, '')),
+      h('tr', null, h('th', { 'class': 'club stk1' }, '#  CLUB'),
+        ['P', 'GD', 'PTS', 'W', 'D', 'L', 'F', 'A'].map(function (x, i) { return h('th', { 'class': i === 0 || i === 3 ? 'sep' : '' }, x); }),
+        ['W', 'D', 'L', 'F', 'A', 'PTS'].map(function (x, i) { return h('th', { 'class': 'c' + (i === 0 ? ' sep' : '') }, x); }),
+        ['W', 'D', 'L', 'F', 'A', 'PTS'].map(function (x, i) { return h('th', { 'class': 'o' + (i === 0 ? ' sep' : '') }, x); }),
+        h('th', { 'class': 'sep' }, 'FORM')));
     G.sortedTable(lg).forEach(function (cid, i) {
-      var t = lg.table[cid], cls = (cid === G.S.user ? 'me ' : '') + (i < upN ? 'up' : i >= n - downN ? 'down' : '');
-      tb.appendChild(h('tr', { 'class': cls }, h('td', null, i + 1), h('td', { 'class': 'club' }, club(cid).name), h('td', null, t.p),
-        h('td', { 'class': 'wide' }, t.w), h('td', { 'class': 'wide' }, t.d), h('td', { 'class': 'wide' }, t.l), h('td', { 'class': 'wide' }, t.gf), h('td', { 'class': 'wide' }, t.ga),
-        h('td', null, (t.gf - t.ga > 0 ? '+' : '') + (t.gf - t.ga)), h('td', { 'class': 'w' }, t.pts)));
+      var t = lg.table[cid], r = rec[cid], cls = (cid === G.S.user ? 'me ' : '') + (i < upN ? 'up' : i >= n - downN ? 'down' : '');
+      function part(x) { return [x.w, x.d, x.l, x.gf, x.ga].map(function (v, j) { return h('td', { 'class': j === 0 ? 'sep' : '' }, v); }).concat([h('td', { 'class': 'w' }, x.pts)]); }
+      tb.appendChild(h('tr', { 'class': cls }, h('td', { 'class': 'club stk1' }, h('span', { 'class': 'pn' }, i + 1), club(cid).name),
+        h('td', { 'class': 'sep' }, t.p), h('td', null, gd(t)), h('td', { 'class': 'w' }, t.pts),
+        h('td', { 'class': 'sep' }, t.w), h('td', null, t.d), h('td', null, t.l), h('td', null, t.gf), h('td', null, t.ga),
+        part(r.h), part(r.a),
+        h('td', { 'class': 'sep form' }, (t.form || '').split('').map(function (c) { return h('span', { 'class': c === 'W' ? 'g' : c === 'L' ? 'r' : 'y' }, c); }))));
     });
-    add(tb);
+    add(h('div', { 'class': 'small c' }, 'SWIPE ACROSS FOR HOME AND AWAY RECORDS'), h('div', { 'class': 'scroll' }, tb));
   };
 
   // ---------- fixtures ----------
@@ -748,23 +765,46 @@ var UI = (function () {
       return;
     }
     // buy: search the market
-    var f = SCREENS.transfers.f || (SCREENS.transfers.f = { pos: 'ALL', afford: true, sort: 'r' });
-    add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); }),
-      btn(f.afford ? 'AFFORDABLE' : 'ANY PRICE', function () { f.afford = !f.afford; replace('transfers', 'buy'); }, 'on'),
-      btn(f.sort === 'r' ? 'BEST FIRST' : 'YOUNGEST FIRST', function () { f.sort = f.sort === 'r' ? 'a' : 'r'; replace('transfers', 'buy'); }, 'on')));
+    var f = SCREENS.transfers.f || (SCREENS.transfers.f = {});
+    if (f.price == null) f.price = 'budget';
+    ['minR', 'maxA', 'skill', 'minS'].forEach(function (k) { if (f[k] == null) f[k] = k === 'skill' ? '' : 0; });
+    if (!f.pos) f.pos = 'ALL'; if (!f.sort) f.sort = 'r';
+    var SK = { pa: 'PASSING', pc: 'PACE', sh: 'SHOOTING', tk: 'TACKLING', gk: 'GOALKEEPING', at: 'ATTACKING', df: 'DEFENDING' };
+    // a drop-down filter that redraws the list when changed
+    function pick(label, key, opts, num) {
+      var sel = h('select', { onchange: function () { f[key] = num ? +sel.value : sel.value; replace('transfers', 'buy'); } },
+        opts.map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (String(o[0]) === String(f[key])) e.selected = true; return e; }));
+      return h('label', { 'class': 'flt' }, h('span', { 'class': 'small c' }, label), sel);
+    }
+    var maxP = f.price === 'budget' ? me.budget : f.price === 'any' ? Infinity : +f.price;
+    add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); })),
+      h('div', { 'class': 'filters' },
+        pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [250e3, '£250K'], [500e3, '£500K'], [1e6, '£1M'], [2.5e6, '£2.5M'], [5e6, '£5M'], [10e6, '£10M'], [20e6, '£20M'], [35e6, '£35M'], [50e6, '£50M'], [75e6, '£75M'], [100e6, '£100M']]),
+        pick('MIN OVERALL', 'minR', [[0, 'ANY']].concat([50, 55, 60, 65, 70, 75, 80, 85, 90].map(function (v) { return [v, v + '+']; })), true),
+        pick('MAX AGE', 'maxA', [[0, 'ANY'], [19, 'UNDER 20'], [21, '21 OR UNDER'], [23, '23 OR UNDER'], [25, '25 OR UNDER'], [28, '28 OR UNDER'], [31, '31 OR UNDER']], true),
+        pick('SKILL', 'skill', [['', 'ANY']].concat(Object.keys(SK).map(function (k) { return [k, SK[k]]; }))),
+        f.skill ? pick(SK[f.skill] + ' AT LEAST', 'minS', [[0, 'ANY']].concat([50, 60, 65, 70, 75, 80, 85, 90].map(function (v) { return [v, v + '+']; })), true) : null,
+        pick('SORT BY', 'sort', [['r', 'BEST OVERALL'], ['cheap', 'CHEAPEST'], ['a', 'YOUNGEST']].concat(f.skill ? [['skill', 'BEST ' + SK[f.skill]]] : []))));
     var xc = {}, list = Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(function (p) {
-      if (p.c === S.user || (f.pos !== 'ALL' && p.p !== f.pos) || (f.afford && G.value(p) > me.budget)) return false;
+      if (p.c === S.user || (f.pos !== 'ALL' && p.p !== f.pos)) return false;
+      if (f.minR && p.r < f.minR) return false;
+      if (f.maxA && p.a > f.maxA) return false;
+      if (f.skill && f.minS && G.skill(p, f.skill) < f.minS) return false;
+      if (G.value(p) * 0.6 > maxP) return false;
       p._ask = G.askingPrice(p, xc);
-      return !f.afford || p._ask <= me.budget;
+      return p._ask <= maxP;
     });
-    list.sort(f.sort === 'r' ? function (a, b) { return b.r - a.r; } : function (a, b) { return a.a - b.a || b.pot - a.pot; });
-    add(h('div', { 'class': 'bar small c' }, h('span', null, 'TAP A PLAYER TO BID · (AGE) · ASKING PRICE'), h('span', null, 'RATING')));
-    add(h('div', { 'class': 'list' }, list.slice(0, 50).map(function (p) {
+    var sorts = { r: function (a, b) { return b.r - a.r; }, a: function (a, b) { return a.a - b.a || b.pot - a.pot; }, cheap: function (a, b) { return a._ask - b._ask || b.r - a.r; },
+      skill: function (a, b) { return G.skill(b, f.skill) - G.skill(a, f.skill) || b.r - a.r; } };
+    list.sort(sorts[f.sort] || sorts.r);
+    add(h('div', { 'class': 'bar small c' }, h('span', null, list.length + ' FOUND · TAP TO BID · RED PRICE = OVER BUDGET'), h('span', null, f.skill ? SK[f.skill].slice(0, 3) + ' · RATING' : 'RATING')));
+    add(h('div', { 'class': 'list' }, list.slice(0, 60).map(function (p) {
       return h('div', { 'class': 'item', onclick: function () { go('player', p.id); } }, h('span', { 'class': 'pos pos' + p.p }, p.p),
-        h('span', { 'class': 'grow' }, p.n + ' (' + p.a + ')', h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · '), h('span', { 'class': 'small y' }, money(p._ask))),
+        h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, p.a + 'Y · ' + club(p.c).name + ' · '), h('span', { 'class': 'small ' + (p._ask <= me.budget ? 'y' : 'r') }, money(p._ask))),
+        f.skill ? h('span', { 'class': 'num c', style: 'margin-right:.6em' }, G.skill(p, f.skill)) : null,
         h('span', { 'class': 'num w', style: 'font-size:1.3em' }, p.r));
     })));
-    if (!list.length) add(h('p', null, 'NOBODY FITS. TRY ANY PRICE.'));
+    if (!list.length) add(h('p', null, 'NOBODY FITS THOSE FILTERS. TRY LOOSENING ONE.'));
   };
 
   // ---------- stadium ----------

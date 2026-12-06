@@ -158,3 +158,20 @@ table.squad td.on { background: rgba(255,255,119,.08); }
 table.squad tr:active td { background: var(--dark); }
 table.squad .sq-pos { text-align: center; width: 2em; }
 table.squad .sq-name { text-align: left; white-space: nowrap; position: sticky; left: 0; background: var(--bg); }
+
+/* League table: club name stays put while you swipe across to home/away records */
+table.ltable { min-width: 100%; white-space: nowrap; }
+table.ltable th, table.ltable td { padding: 7px 5px; text-align: right; }
+table.ltable .stk1 { position: sticky; left: 0; background: var(--bg); z-index: 1; text-align: left; max-width: 8.6em; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
+table.ltable .pn { display: inline-block; width: 1.6em; text-align: right; margin-right: .5em; }
+table.ltable tr.me td { background: var(--dark); }
+table.ltable tr.up .pn { color: var(--green); } table.ltable tr.down .pn { color: var(--red); }
+table.ltable .sep { border-left: 2px solid var(--dark); padding-left: 7px; }
+table.ltable th.grp { text-align: left; padding-left: 7px; border-left: 2px solid var(--dark); font-size: .85em; }
+table.ltable .form { text-align: left; } table.ltable .form span { letter-spacing: 1px; }
+
+/* Transfer search filters */
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 6px 0; }
+.flt { display: flex; flex-direction: column; gap: 2px; }
+.flt select { font: inherit; font-size: .9em; background: var(--dark); color: var(--white); border: 2px solid var(--text); padding: 8px 6px; min-height: 44px; border-radius: 0; }
+@media (orientation: landscape) and (min-width: 600px), (min-width: 760px) { .filters { grid-template-columns: repeat(3, 1fr); } }
