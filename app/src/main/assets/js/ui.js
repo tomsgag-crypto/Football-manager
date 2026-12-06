@@ -552,7 +552,7 @@ var UI = (function () {
       var tags = [];
       if (xi.indexOf(p.id) >= 0) tags.push(h('span', { 'class': 'y' }, '★ '));
       tb.appendChild(h('tr', { onclick: function () { go('player', p.id); } },
-        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.2em' }, p.p), tags, p.n.split(' ')[0][0] + '. ' + surname(p.n),
+        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.2em' }, p.p), tags, (surname(p.n) ? p.n.split(' ')[0][0] + '. ' + surname(p.n) : p.n),
           p.inj > 0 ? h('span', { 'class': 'r' }, ' +' + p.inj) : null,
           G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o' }, ' ◷') : null),
         cols.map(function (k) {
@@ -699,7 +699,7 @@ var UI = (function () {
   SCREENS.transfers = function (tab) {
     var me = G.userClub(), S = G.S;
     add(topbar('TRANSFERS'),
-      h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/28'),
+      h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/32'),
         h('span', { 'class': G.windowOpen() ? 'g' : 'r' }, G.windowOpen() ? 'WINDOW OPEN' : 'WINDOW SHUT (WKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ', ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + ')')),
       h('div', { 'class': 'chips' }, [['buy', 'BUY'], ['offers', 'OFFERS (' + (S.offers || []).length + ')'], ['news', 'DONE DEALS']].map(function (x) {
         return btn(x[1], function () { replace('transfers', x[0]); }, x[0] === tab ? 'on' : 'alt');

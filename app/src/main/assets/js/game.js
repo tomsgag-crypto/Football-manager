@@ -14,11 +14,13 @@ var G = (function () {
 
   // ---------- money ----------
   // A player's value: about £1m at rating 60, rising ~18% per rating point; young players are worth more
+  // The biggest fee in the game: £150M in 2026, rising 2% a year
+  function maxFee() { return 150e6 * Math.pow(1.02, ((S && S.season) || 2026) - 2026); }
   function value(p) {
-    var v = 1e6 * Math.pow(1.178, p.r - 60);
+    var v = 1e6 * Math.pow(1.15, p.r - 60);
     var ageF = p.a <= 21 ? 1.4 : p.a <= 24 ? 1.2 : p.a <= 28 ? 1 : p.a <= 31 ? 0.7 : 0.4;
     v *= ageF * (p.pot > p.r + 5 && p.a < 24 ? 1.2 : 1);
-    return roundMoney(v);
+    return roundMoney(Math.min(v, maxFee() * 0.8));
   }
   function roundMoney(v) {
     if (v >= 1e7) return Math.round(v / 1e6) * 1e6;
@@ -84,7 +86,31 @@ var G = (function () {
     }
     return out;
   }
+  // Real players from REAL_SQUADS; ages and ratings of lesser-known players are estimated from shirt number
+  function realSquad(club, nat) {
+    var list = (typeof REAL_SQUADS !== 'undefined') && REAL_SQUADS[club.name];
+    if (!list) return false;
+    var s = club.str;
+    list.forEach(function (e) {
+      var num = e[0], pos = e[1], age, r;
+      if (e.length > 3) { age = e[3]; r = e[4]; }
+      else {
+        var band = num <= 11 ? [23, 31, 2] : num <= 25 ? [21, 31, -1] : num <= 39 ? [19, 27, -4] : [17, 21, -9];
+        age = irand(band[0], band[1]) + (pos === 'G' ? 2 : 0);
+        r = clamp(Math.round(s + band[2] + gauss() * 2.5), 30, 90);
+      }
+      var p = { id: S.nextId++, n: e[2], a: age, p: pos, r: r, pot: age <= 23 ? clamp(r + irand(2, 10), r, 95) : r, c: club.id,
+        inj: 0, g: 0, ap: 0, ct: S.season + (r >= 78 ? irand(1, 4) : irand(0, 3)), at: makeSkills(pos), real: 1 };
+      S.players[p.id] = p; club.squad.push(p.id);
+    });
+    // top up thin squads (and make sure there are keepers) with academy players
+    var count = function (ps) { return club.squad.filter(function (id) { return S.players[id].p === ps; }).length; };
+    while (count('G') < 2) makePlayer(club, 'G', s - 4, nat, true);
+    while (club.squad.length < 20) makePlayer(club, pick(['D', 'M', 'F', 'D', 'M']), s - 2, nat, true);
+    return true;
+  }
   function makeSquad(club, nat) {
+    if (realSquad(club, nat)) return;
     var s = club.str;
     var shape = [['G', 2, 0], ['D', 5, 0], ['M', 5, 0], ['F', 3, 0], ['G', 1, -5], ['D', 2, -5], ['M', 2, -5], ['F', 2, -5]];
     shape.forEach(function (x) { for (var i = 0; i < x[1]; i++) makePlayer(club, x[0], s + x[2], nat, false); });
@@ -447,7 +473,7 @@ var G = (function () {
   function windowOpen() { return WINDOWS.some(function (w) { return S.week >= w[0] && S.week <= w[1]; }); }
   function askingPrice(p, xiCache) {
     var c = S.clubs[p.c], xi = xiCache ? (xiCache[c.id] || (xiCache[c.id] = lineup(c))) : lineup(c);
-    return roundMoney(value(p) * (xi.indexOf(p.id) >= 0 ? 1.35 : 1.05) * (p.ct <= S.season ? 0.6 : 1));
+    return roundMoney(Math.min(maxFee(), value(p) * (xi.indexOf(p.id) >= 0 ? 1.35 : 1.05) * (p.ct <= S.season ? 0.6 : 1)));
   }
   function weakestStarter(c, pos) {
     var xi = lineup(c), slots = slotList(c.formation), worst = null;
@@ -464,7 +490,7 @@ var G = (function () {
     S.transfers.unshift({ s: S.season, w: S.week, pid: p.id, n: p.n, from: from.id, to: to.id, fee: fee });
     S.transfers = S.transfers.slice(0, 80);
     if (from.squad.length < 18 && from.id !== S.user) makePlayer(from, p.p, from.str, S.leagues[from.league].nat, true);
-    if (to.squad.length > 26 && to.id !== S.user) {
+    if (to.squad.length > 30 && to.id !== S.user) {
       var worst = to.squad.map(function (id) { return S.players[id]; }).filter(function (q) { return q.id !== p.id; }).sort(function (a, b) { return a.r - b.r; })[0];
       to.squad.splice(to.squad.indexOf(worst.id), 1); delete S.players[worst.id];
     }
@@ -474,7 +500,7 @@ var G = (function () {
     var p = S.players[pid], me = userClub(), from = S.clubs[p.c];
     if (!windowOpen()) return { ok: false, msg: 'THE TRANSFER WINDOW IS SHUT.' };
     if (fee > me.budget) return { ok: false, msg: 'YOU CAN\'T AFFORD THAT. BUDGET ' + money(me.budget) + '.' };
-    if (me.squad.length >= 28) return { ok: false, msg: 'YOUR SQUAD IS FULL (28). SELL SOMEONE FIRST.' };
+    if (me.squad.length >= 32) return { ok: false, msg: 'YOUR SQUAD IS FULL (32). SELL SOMEONE FIRST.' };
     S.refused = S.refused || {};
     if (S.refused[pid] === S.season * 100 + S.week) return { ok: false, msg: from.name + ' WON\'T TALK AGAIN THIS WEEK.' };
     var ask = askingPrice(p);
@@ -489,7 +515,7 @@ var G = (function () {
   function bestBid(pid) {
     var p = S.players[pid], best = null;
     S.clubs.forEach(function (c) {
-      if (c.id === S.user || c.squad.length >= 28) return;
+      if (c.id === S.user || c.squad.length >= 32) return;
       var ws = weakestStarter(c, p.p); if (!ws || ws.r >= p.r) return;
       var bid = roundMoney(value(p) * rand(0.75, 1.15));
       if (bid > c.budget) return;
@@ -747,13 +773,13 @@ var G = (function () {
       var kids = youthIntake(c);
       if (c.id === S.user) {
         news('Youth intake: ' + kids.map(function (k) { return k.n + ' (' + k.p + ', ' + k.a + ')'; }).join(', ') + ' join the squad. Give them games and they will improve.');
-        while (c.squad.length > 30) { var w = kids.shift(); if (!w) break; c.squad.splice(c.squad.indexOf(w.id), 1); delete S.players[w.id]; }
+        while (c.squad.length > 34) { var w = kids.shift(); if (!w) break; c.squad.splice(c.squad.indexOf(w.id), 1); delete S.players[w.id]; }
       } else {
         // computer clubs keep their five best prospects; the rest are let go
         var kidsAll = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.a <= 20; }).sort(function (a, b) { return b.pot - a.pot; });
         kidsAll.slice(5).forEach(function (k) { if (c.squad.length > 20) { c.squad.splice(c.squad.indexOf(k.id), 1); delete S.players[k.id]; } });
       }
-      if (c.id !== S.user) while (c.squad.length > 26) {
+      if (c.id !== S.user) while (c.squad.length > 30) {
         var worst = c.squad.map(function (id) { return S.players[id]; }).sort(function (a, b) { return (a.r + (a.pot - a.r) * 0.5) - (b.r + (b.pot - b.r) * 0.5); })[0];
         c.squad.splice(c.squad.indexOf(worst.id), 1); delete S.players[worst.id];
       }
@@ -803,7 +829,7 @@ var G = (function () {
 
   return {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
-    newGame: newGame, value: value, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
+    newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
     lineup: lineup, autoXI: autoXI, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
