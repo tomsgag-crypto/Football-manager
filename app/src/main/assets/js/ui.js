@@ -461,7 +461,7 @@ var UI = (function () {
     ev.forEach(function (e) {
       var p = G.S.players[e.pid]; if (!p || e.type === 'pen') return; any = true;
       var icon = e.type === 'goal' ? h('span', { 'class': 'y' }, '⚽') : e.type === 'yellow' ? h('span', { 'class': 'ycard' }) : e.type === 'red' ? h('span', { 'class': 'rcard' }) : h('span', { 'class': 'r' }, '+');
-      var what = e.type === 'goal' ? (HOW[e.how] ? ' (' + HOW[e.how] + ')' : '') : e.type === 'injury' ? ' INJURED' : e.type === 'red' ? ' SENT OFF' : '';
+      var what = e.type === 'goal' ? (e.og ? ' (OWN GOAL)' : HOW[e.how] ? ' (' + HOW[e.how] + ')' : '') : e.type === 'injury' ? ' INJURED' : e.type === 'red' ? ' SENT OFF' : '';
       l.appendChild(h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:2.4em' }, e.m + "'"), h('span', { style: 'width:1.4em' }, icon),
         h('span', { 'class': 'grow' }, p.n + what), h('span', { 'class': 'dim' }, (e.side === 'h' ? hc : ac).name)));
     });
@@ -477,6 +477,7 @@ var UI = (function () {
       ['TACKLES WON', st[0].tackles, st[1].tackles, st[0].tackles, st[1].tackles, 1],
       ['SAVES', st[0].saves, st[1].saves, st[0].saves, st[1].saves, 1],
       ['CORNERS', st[0].corners, st[1].corners, st[0].corners, st[1].corners, 1],
+      ['WOODWORK', st[0].wood || 0, st[1].wood || 0, st[0].wood || 0, st[1].wood || 0, 1],
       ['FOULS', st[0].fouls, st[1].fouls, st[0].fouls, st[1].fouls, 1],
       ['YELLOW CARDS', st[0].yel, st[1].yel, st[0].yel, st[1].yel, 1],
       ['RED CARDS', st[0].red, st[1].red, st[0].red, st[1].red, 1],
@@ -625,7 +626,7 @@ var UI = (function () {
         if (out.card && out.card !== 'yellow') sound('whistle');
       }
       if (out.kind === 'goal') {
-        banner = { text: 'GOAL!', col: '#ffff77', until: t + dur + 1600 }; holdUntil = t + dur + 1600;
+        banner = { text: out.og != null ? 'OWN GOAL!' : 'GOAL!', col: '#ffff77', until: t + dur + 1600 }; holdUntil = t + dur + 1600;
         if (!dur) goalFx();
       }
       if (m.action === m.total / 2) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
@@ -666,7 +667,7 @@ var UI = (function () {
       if (cs.res === 'goal' && !cs.fired) goalFx();
       var left = cs.end - t, fin = cs.finishAfter; cs = null; refresh();
       if (fin) { finish(); return; }
-      if (left > 0) { holdUntil -= left; if (banner && banner.text === 'GOAL!') banner.until -= left; }
+      if (left > 0) { holdUntil -= left; if (banner && banner.text.indexOf('GOAL') >= 0) banner.until -= left; }
     }
     function loop(t) {
       if (!alive) return;

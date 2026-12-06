@@ -137,6 +137,9 @@ var CUT = (function () {
     // where the ball goes (metres: X across the goal, Y height)
     if (res === 'goal') { c.TX = side * rnd(0.9, 3.2); c.TY = type === 'tapin' ? rnd(0.1, 0.6) : type === 'header' ? rnd(0.3, 1.8) : rnd(0.15, 2.1); c.reach = type === 'penalty' && Math.random() < 0.55 ? -0.7 : rnd(0.45, 0.8); }
     else if (res === 'saved') { c.TX = side * rnd(0.4, 3.0); c.TY = rnd(0.2, 2.0); c.reach = 1; }
+    else if (res === 'post') { c.TX = side * 3.6; c.TY = rnd(0.3, 2.1); c.reach = rnd(0.5, 0.75); }
+    else if (res === 'bar') { c.TX = rnd(-2.5, 2.5); c.TY = 2.42; c.reach = 0.55; }
+    else if (res === 'cleared') { c.TX = side * rnd(0.6, 2.6); c.TY = rnd(0.2, 1.0); c.reach = rnd(0.4, 0.65); }
     else if (c.over) { c.TX = rnd(-3, 3); c.TY = rnd(2.8, 4); c.reach = 0.3; }
     else { c.TX = side * rnd(4.0, 5.5); c.TY = rnd(0.2, 1.8); c.reach = 0.55; }
     // contact point
@@ -200,6 +203,9 @@ var CUT = (function () {
     } else {
       var k2 = (f - A) / (1 - A);
       if (c.res === 'goal') ball = { x: T.x * (1 + k2 * 0.1), y: Math.max(0.11, T.y - k2 * k2 * 3), z: -Math.min(1.6, k2 * 4) };
+      else if (c.res === 'post') ball = { x: T.x - Math.sign(T.x) * k2 * 2.5, y: Math.max(0.11, T.y + Math.sin(Math.PI * Math.min(1, k2 * 1.2)) * 0.8 - k2), z: k2 * 6 };
+      else if (c.res === 'bar') ball = { x: T.x + k2 * 0.8, y: T.y + Math.sin(Math.PI * Math.min(1, k2)) * 2.5, z: k2 * 7 };
+      else if (c.res === 'cleared') ball = { x: T.x + Math.sign(T.x || 1) * k2 * 5, y: 0.5 + Math.sin(Math.PI * Math.min(1, k2 * 0.9)) * 4, z: 0.4 + k2 * 6 };
       else if (c.res === 'saved') ball = { x: T.x + Math.sign(T.x || 1) * k2 * 4, y: Math.max(0.11, T.y + Math.sin(Math.PI * Math.min(1, k2 * 1.3)) * 1.5 - k2 * 0.5), z: k2 * 2 };
       else ball = { x: T.x + (T.x - CP.x) * k2 * 0.25, y: T.y + k2 * 0.6, z: -k2 * 5 };
     }
@@ -278,6 +284,10 @@ var CUT = (function () {
         sprites.push({ z: dzz, draw: function () { var q = P(dxx, 0, dzz); footy(ctx, q.x, q.y, q.k, kD, { pose: sl > 0 ? SLIDE : run(t / 70 + 2), rot: sl > 0 ? -dside * 1.25 * ease(sl) : 0, hipH: sl > 0 ? lerp(0.9, 0.35, ease(sl)) : null, view: 'front', id: did }); } });
       }
     }
+    if (c.res === 'cleared') {
+      var lx = lerp(T.x - Math.sign(T.x || 1) * 2.2, T.x, ease(clamp((f - KC) / (A - KC), 0, 1))), lk = f > A - 0.04;
+      sprites.push({ z: 0.3, draw: function () { var q = P(lx, 0, 0.3); footy(ctx, q.x, q.y, q.k, kD, { pose: lk ? SLIDE : run(t / 60 + 1), rot: lk ? -Math.sign(T.x || 1) * 1.1 : 0, hipH: lk ? 0.45 : null, view: 'front', id: c.out.liner || 4 }); } });
+    }
     // the goal: net behind, then posts
     var net = { z: -0.01, draw: function () { drawGoal(ctx, P, c, f, A, ball, goal); } };
     var ballSprite = { z: ball.z, draw: function () {
@@ -305,11 +315,15 @@ var CUT = (function () {
     ctx.fillStyle = kc; ctx.textAlign = 'right'; ctx.fillText(c.m.P(c.out.shooter).n.toUpperCase(), W - 8, fs * 0.6);
     ctx.textAlign = 'center';
     if (f > A + 0.03) {
-      var txt = c.res === 'goal' ? 'GOAL!' : c.res === 'saved' ? (c.type === 'penalty' ? 'PENALTY SAVED!' : 'SAVED!') : c.over ? 'OVER THE BAR!' : 'WIDE!';
+      var txt = c.res === 'post' ? 'OFF THE POST!' : c.res === 'bar' ? 'OFF THE BAR!' : c.res === 'cleared' ? 'OFF THE LINE!' :
+        c.res === 'goal' ? (c.out.og != null ? 'OWN GOAL!' : 'GOAL!') : c.res === 'saved' ? (c.type === 'penalty' ? 'PENALTY SAVED!' : 'SAVED!') : c.over ? 'OVER THE BAR!' : 'WIDE!';
       var big = c.res === 'goal' ? fs * 1.5 : fs * 0.95, yy = H * 0.6;
       ctx.font = Math.round(big) + 'px VT323, monospace';
       ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillText(txt, W / 2 + 3, yy + 3);
-      ctx.fillStyle = c.res === 'goal' ? (Math.floor(t / 150) % 2 ? '#ffff77' : '#ffffff') : c.res === 'saved' ? '#77ffee' : '#ff7777'; ctx.fillText(txt, W / 2, yy);
+      ctx.fillStyle = c.res === 'goal' ? (Math.floor(t / 150) % 2 ? '#ffff77' : '#ffffff') : c.res === 'saved' || c.res === 'cleared' ? '#77ffee' : c.res === 'post' || c.res === 'bar' ? '#ffee33' : '#ff7777'; ctx.fillText(txt, W / 2, yy);
+      if (c.res === 'cleared') { ctx.font = Math.round(fs * 0.5) + 'px VT323, monospace'; ctx.fillStyle = '#fff'; ctx.fillText('CLEARED BY ' + c.m.short(c.out.liner).toUpperCase(), W / 2, yy + fs * 0.7); }
+      if ((c.res === 'post' || c.res === 'bar') && f > A + 0.03 && !c.pinged) { c.pinged = true; }
+      if (c.res === 'goal' && c.out.og != null) { ctx.font = Math.round(fs * 0.5) + 'px VT323, monospace'; ctx.fillStyle = '#fff'; ctx.fillText('OFF ' + c.m.short(c.out.og).toUpperCase() + '!', W / 2, yy + fs * 0.7); }
       if (c.res === 'saved') { ctx.font = Math.round(fs * 0.5) + 'px VT323, monospace'; ctx.fillStyle = '#fff'; ctx.fillText('GREAT STOP BY ' + c.m.short(c.out.keeper).toUpperCase(), W / 2, yy + fs * 0.6); }
     }
     ctx.font = Math.round(fs * 0.4) + 'px VT323, monospace'; ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillText('TAP TO SKIP', W / 2, H - fs * 0.25);

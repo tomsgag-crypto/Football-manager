@@ -1,7 +1,7 @@
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
 // so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
-var K = { goal: 0.078, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
+var K = { goal: 0.09, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
 
@@ -15,7 +15,7 @@ function LiveMatch(hId, aId, userId) {
   this.log = [];
   this.userId = userId;
   this.lastPass = [null, null];
-  this.st = [0, 1].map(function () { return { poss: 0, shots: 0, ot: 0, passes: 0, ok: 0, tackles: 0, saves: 0, corners: 0, fouls: 0, yel: 0, red: 0, pens: 0 }; });
+  this.st = [0, 1].map(function () { return { poss: 0, shots: 0, ot: 0, passes: 0, ok: 0, tackles: 0, saves: 0, corners: 0, fouls: 0, yel: 0, red: 0, pens: 0, wood: 0 }; });
   this.setPiece = null; this.lastAct = null;
   var strs = [hId, aId].map(function (cid) { return G.strength(S.clubs[cid]); });
   this.teams = [hId, aId].map(function (cid, side) {
@@ -192,7 +192,10 @@ LiveMatch.prototype = {
       }
     } else if (wantShot) {
       var type = !inBox ? 'long' : cross ? this.airType(att, carrier) : prog > 0.95 && Math.random() < 0.3 ? 'tapin' : 'box';
-      out = this.shoot(att, def, carrier, type, from, m, { crosser: cross ? la.from : null, prog: prog, sA: sA, sD: sD });
+      // the ball often gets laid off to a midfielder arriving late, or a defender up for a set piece
+      var shooter = this.pickShooter(att, carrier, type), lay = shooter !== carrier ? carrier : null;
+      if (lay != null && Math.random() < 0.3) this.say(m, this.short(carrier) + ' LAYS IT OFF TO ' + this.short(shooter) + '...');
+      out = this.shoot(att, def, shooter, type, from, m, { crosser: cross ? la.from : lay, prog: prog, sA: sA, sD: sD });
     } else {
       // Pass to a team-mate. Possession = short and safe; long ball = big forward balls, riskier
       var fwdW = att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : 12;
@@ -250,6 +253,15 @@ LiveMatch.prototype = {
     if (this.action >= this.total) { this.done = true; this.finishRatings(); this.say(90, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
     return out;
   },
+  pickShooter: function (att, carrier, type) {
+    var self = this, keep = type === 'long' ? 0.35 : type === 'tapin' ? 0.5 : type === 'header' ? 0.3 : 0.38;
+    if (Math.random() < keep) return carrier;
+    var W = type === 'long' ? { F: 0.6, M: 1.4, D: 0.3 } : type === 'header' ? { F: 1, M: 0.5, D: 1.4 } : { F: 1, M: 1.05, D: 0.2 };
+    var ids = att.on.filter(function (id, i) { return id !== carrier && att.slots[i] !== 'G' && !att.injured[id]; });
+    if (!ids.length) return carrier;
+    var w = ids.map(function (id) { var sl = att.slots[att.on.indexOf(id)], p = self.P(id); return W[sl] * Math.max(0.3, (type === 'header' ? G.skill(p, 'at') : G.skill(p, 'sh')) / 70); });
+    return ids[pickW(w)];
+  },
   // What kind of attempt a cross produces
   airType: function (att, id) {
     var p = this.P(id), r = Math.random(), flair = (G.skill(p, 'at') - 60) / 400;
@@ -270,6 +282,21 @@ LiveMatch.prototype = {
     var NAME = { long: 'FROM DISTANCE', box: '', tapin: 'TAP IN', header: 'HEADER', volley: 'VOLLEY', overhead: 'OVERHEAD KICK', freekick: 'FREE KICK', penalty: 'PENALTY' }[type];
     this.rate(att, carrier, 0.02); this.st[att.side].shots++;
     var info = { shooter: carrier, keeper: keeper, def: this.nearestDef(def, carrier), type: type, crosser: o.crosser, wall: o.wall || null, team: att.side };
+    // own goal: a cross or scramble in the box turned in by a defender
+    var ogP = type === 'header' || type === 'tapin' || (type === 'box' && o.crosser != null) || type === 'volley' ? 0.009 : 0;
+    var ogBy = ogP ? def.on.filter(function (id, i) { return def.slots[i] === 'D' && !def.injured[id]; }) : [];
+    if (ogBy.length && Math.random() < ogP) {
+      var og = ogBy[Math.floor(Math.random() * ogBy.length)];
+      this.score[att.side]++; this.st[att.side].ot++;
+      this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: og, og: true });
+      this.say(m, 'OWN GOAL! ' + this.P(og).n + ' (' + def.club.name + ') PUTS IT INTO HIS OWN NET!', 'goal');
+      this.rate(def, og, -1.2); this.rate(att, carrier, 0.3);
+      out = { kind: 'goal', from: from, to: { x: att.side ? 0 : 100, y: 32 }, team: att.side, res: 'goal', og: og };
+      this.ball = { team: def.side, carrier: this.centrePlayer(def), x: 50, y: 32 };
+      for (var k0 in info) out[k0] = info[k0];
+      this.lastPass = [null, null];
+      return out;
+    }
     if (Math.random() < pGoal) {
       this.score[att.side]++; this.st[att.side].ot++;
       this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier, how: type });
@@ -283,8 +310,27 @@ LiveMatch.prototype = {
       this.ball = { team: def.side, carrier: this.centrePlayer(def), x: 50, y: 32 };
     } else {
       var pSave = { tapin: 0.65, header: 0.45, volley: 0.4, overhead: 0.35, long: 0.45, box: 0.45, freekick: 0.35, penalty: 0.7 }[type];
-      var saved = Math.random() < pSave, over = !saved && (type === 'long' || type === 'volley' || type === 'overhead' || type === 'freekick' || type === 'header') && Math.random() < 0.5;
+      // the near misses: off the woodwork, or hacked off the line by a defender
+      var rr = Math.random(), wood = rr < 0.042 ? (Math.random() < 0.6 ? 'post' : 'bar') : null;
+      var liner = !wood && type !== 'penalty' && type !== 'long' && type !== 'freekick' && rr < 0.062
+        ? def.on.filter(function (id, i) { return def.slots[i] === 'D' && !def.injured[id]; })[0] : null;
       var who = this.short(carrier);
+      if (wood || liner != null) {
+        var line = type === 'penalty' ? 'PENALTY BY ' + who : type === 'header' ? 'HEADER FROM ' + who : type === 'volley' ? who + ' VOLLEYS' : type === 'overhead' ? 'OVERHEAD KICK FROM ' + who : type === 'long' ? who + ' TRIES FROM DISTANCE' : type === 'freekick' ? who + ' FREE KICK' : 'SHOT BY ' + who;
+        if (wood) { this.st[att.side].wood++; this.say(m, line + '... ' + (wood === 'post' ? 'HITS THE POST!' : 'CRASHES OFF THE BAR!'), 'c'); this.rate(att, carrier, 0.05); }
+        else { this.st[att.side].ot++; this.say(m, line + '... CLEARED OFF THE LINE BY ' + this.short(liner) + '!', 'c'); this.rate(def, liner, 0.6); }
+        out = { kind: 'shot', from: from, to: { x: goalX, y: gy }, team: att.side, res: wood || 'cleared', liner: liner };
+        // the rebound: sometimes it drops for an attacker, usually the defence scrambles it away
+        if (Math.random() < 0.3) {
+          var near = att.on.filter(function (id, i) { return att.slots[i] !== 'G' && id !== carrier; });
+          this.ball = { team: att.side, carrier: near[Math.floor(Math.random() * near.length)], x: att.side ? 12 : 88, y: 32 + (Math.random() - 0.5) * 16 };
+          this.lastAct = { kind: 'dribble', to: this.ball.carrier };
+        } else this.ball = { team: def.side, carrier: liner != null ? liner : this.nearestDef(def, carrier) || keeper, x: att.side ? 8 : 92, y: 32 };
+        for (var k1 in info) out[k1] = info[k1];
+        this.lastPass = [null, null];
+        return out;
+      }
+      var saved = Math.random() < pSave, over = !saved && (type === 'long' || type === 'volley' || type === 'overhead' || type === 'freekick' || type === 'header') && Math.random() < 0.5;
       this.say(m, (type === 'penalty' ? 'PENALTY BY ' + who : type === 'header' ? 'HEADER FROM ' + who : type === 'volley' ? who + ' VOLLEYS' : type === 'overhead' ? 'OVERHEAD KICK FROM ' + who : type === 'long' ? who + ' TRIES FROM DISTANCE' : type === 'freekick' ? who + ' FREE KICK' : 'SHOT BY ' + who) +
         '... ' + (saved ? 'SAVED!' : over ? 'OVER!' : 'WIDE!'));
       if (saved) { this.st[att.side].ot++; this.st[def.side].saves++; this.rate(def, keeper, type === 'penalty' ? 1.2 : 0.35); }
@@ -322,10 +368,10 @@ LiveMatch.prototype = {
     }
     // corner: whipped into the box
     var tk = best('pa');
-    var heads = outfield.filter(function (id) { return id !== tk; }).sort(function (a, b) { return (G.skill(self.P(b), 'at') + (self.P(b).p === 'D' ? 6 : 0)) - (G.skill(self.P(a), 'at') + (self.P(a).p === 'D' ? 6 : 0)); }).slice(0, 4);
+    var heads = outfield.filter(function (id) { return id !== tk; }).sort(function (a, b) { return (G.skill(self.P(b), 'at') + (self.P(b).p === 'D' ? 14 : 0)) - (G.skill(self.P(a), 'at') + (self.P(a).p === 'D' ? 14 : 0)); }).slice(0, 4);
     var target = heads[Math.floor(Math.random() * heads.length)];
     var spot = { x: att.side ? 9 : 91, y: 32 + (Math.random() - 0.5) * 14 };
-    if (Math.random() < 0.38) {
+    if (Math.random() < 0.45) {
       this.say(m, this.short(tk) + ' SWINGS IN THE CORNER...');
       this.ball = { team: att.side, carrier: target, x: spot.x, y: spot.y };
       var o = this.shoot(att, def, target, Math.random() < 0.75 ? 'header' : Math.random() < 0.8 ? 'volley' : 'overhead', from, m, { prog: 0.91, crosser: tk });
@@ -462,7 +508,7 @@ LiveMatch.prototype = {
     var st = this.st, tp = (st[0].poss + st[1].poss) || 1;
     return st.map(function (x) {
       return { possPct: Math.round(100 * x.poss / tp), shots: x.shots, ot: x.ot, passes: x.passes, passPct: x.passes ? Math.round(100 * x.ok / x.passes) : 0, tackles: x.tackles, saves: x.saves, corners: x.corners,
-        fouls: x.fouls, yel: x.yel, red: x.red, pens: x.pens };
+        fouls: x.fouls, yel: x.yel, red: x.red, pens: x.pens, wood: x.wood };
     });
   },
   // Finish: everything the season needs (same shape as G.simulate), plus fitness and match ratings

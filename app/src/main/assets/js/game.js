@@ -320,7 +320,7 @@ var G = (function () {
   // Shared by league and cup games: players' stats, injuries, crowd and gate money
   function applyMatch(f, res) {
     var hWon = res.hg > res.ag, aWon = res.ag > res.hg, goals = {};
-    res.ev.forEach(function (e) { if (e.type === 'goal') goals[e.pid] = (goals[e.pid] || 0) + 1; });
+    res.ev.forEach(function (e) { if (e.type === 'goal' && !e.og) goals[e.pid] = (goals[e.pid] || 0) + 1; });
     [[res.hx, hWon, aWon], [res.ax, aWon, hWon]].forEach(function (side) {
       side[0].forEach(function (id) {
         var p = S.players[id]; if (!p) return;
@@ -335,7 +335,7 @@ var G = (function () {
     });
     res.ev.forEach(function (e) {
       var p = S.players[e.pid]; if (!p) return;
-      if (e.type === 'goal') p.g++;
+      if (e.type === 'goal' && !e.og) p.g++;
       if (e.type === 'red') {
         p.ban = (p.ban || 0) + (e.ban || 1);
         if (p.c === S.user) news(p.n + ' is suspended for ' + p.ban + (p.ban === 1 ? ' match' : ' matches') + ' after his red card.');
