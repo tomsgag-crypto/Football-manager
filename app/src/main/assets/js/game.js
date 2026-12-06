@@ -318,7 +318,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS,
     newGame: newGame, value: value, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, strength: strength, simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
+    lineup: lineup, autoXI: autoXI, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength, simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
     chooseClub: function (id) { S.user = id; news('Welcome to ' + S.clubs[id].name + ', boss. The board have given you ' + money(S.clubs[id].budget) + ' to spend.'); }
   };

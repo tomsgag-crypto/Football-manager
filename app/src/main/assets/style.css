@@ -89,3 +89,28 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
 }
 @media (min-width: 900px) { :root { --fs: 28px; --tap: 62px; } }
 @media (max-height: 450px) { .logo { font-size: 2.4em; margin: 1vh 0; } }
+
+/* Match screen fills the screen exactly */
+#screen.full { height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 0; overflow: hidden; }
+.pitchwrap { position: relative; flex: 1; min-height: 200px; }
+.pitchwrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+.comm { min-height: 2.3em; font-size: .9em; }
+.comm .goal { color: var(--yellow); } .comm .inj { color: var(--red); } .comm .c { color: var(--cyan); }
+.panel { position: absolute; inset: 0; background: rgba(53, 40, 121, .97); border: 3px solid var(--yellow);
+  padding: 10px; flex-direction: column; gap: 8px; overflow-y: auto; }
+.panel .item { min-height: 44px; }
+.chips button.on { color: var(--bg); }
+
+.panel > * { flex-shrink: 0; }
+.mbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.mside { display: flex; flex-direction: column; gap: 8px; }
+/* Phone on its side: pitch on the left, commentary and buttons on the right */
+@media (orientation: landscape) and (max-height: 560px) {
+  #screen.full { gap: 4px; padding: 8px; }
+  #screen.full .score { font-size: 1em; } #screen.full .score .big { font-size: 1.6em; }
+  .mbody { flex-direction: row; }
+  .mside { width: 32%; justify-content: flex-end; }
+  .mside .ctrls { flex-direction: column; }
+  .mside .comm { flex: 1; overflow: hidden; }
+  .hint { display: none; }
+}

@@ -25,7 +25,7 @@ Touch screen, works in portrait and landscape. Built as a web page inside an And
 
 1. ✅ App shell, signed APK on every push, retro UI, all leagues, pick a club, play seasons
    (results, tables, fixtures, finances, injuries, promotion/relegation, ageing, youth, save slots).
-2. Match day: stick-figure pitch, pass/shot lines, ratings above heads, live subs, 2-minute matches.
+2. ✅ Match day: stick-figure pitch, pass/shot lines, ratings above heads, live subs, 2-minute matches.
 3. Tactics board (drag players, formations) and squad picking.
 4. Transfer windows: buying, selling, loans, AI clubs trading, contracts.
 5. Stadium upgrades and board investment.
