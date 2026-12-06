@@ -23,14 +23,31 @@ var UI = (function () {
   function topbar(title) { return h('div', { 'class': 'topbar' }, btn('◄', back, 'alt'), h('h2', null, title)); }
 
   // ---------- navigation ----------
-  function go(name, arg) { stack.push({ name: name, arg: arg }); render(); }
+  // Each screen we open adds a browser history entry (#p1, #p2...), so the phone's own Back button
+  // steps back through the screens. Our on-screen ◄ button walks the same history.
+  var hist = 0, ignore = 0;
+  function push() { try { hist++; location.hash = 'p' + hist; } catch (e) {} }
+  function go(name, arg) { stack.push({ name: name, arg: arg }); render(); push(); }
   function replace(name, arg) { stack[stack.length - 1] = { name: name, arg: arg }; render(); }
-  function reset(name, arg) { stack = [{ name: name, arg: arg }]; render(); }
+  function reset(name, arg) {
+    stack = [{ name: name, arg: arg }]; render();
+    if (hist > 0) { var k = hist; hist = 0; ignore++; try { history.go(-k); } catch (e) { ignore--; } }
+  }
+  function canBack() { var top = stack[stack.length - 1]; return stack.length > 1 && !(top && top.name === 'match'); }
   function back() {
-    var top = stack[stack.length - 1];
-    if (top && top.name === 'match') return true;      // no leaving mid-match
-    if (stack.length > 1) { stack.pop(); render(); return true; }
-    return false;
+    if (stack[stack.length - 1].name === 'match') return true;      // no leaving mid-match
+    if (!canBack()) return false;
+    stack.pop(); render();
+    if (hist > 0) { hist--; ignore++; try { history.back(); } catch (e) { ignore--; } }
+    return true;
+  }
+  function onHash() {
+    if (ignore > 0) { ignore--; return; }
+    var n = parseInt((location.hash || '').replace('#p', ''), 10) || 0;
+    if (n >= hist) { hist = n; return; }                 // moved forward: ignore
+    hist = n;
+    if (stack[stack.length - 1].name === 'match') { push(); return; }   // stay in the match
+    if (stack.length > 1) { stack.pop(); render(); }
   }
   function clearTimers() { timers.forEach(clearInterval); timers = []; if (stopAnim) { stopAnim(); stopAnim = null; } }
   function render() {
@@ -861,6 +878,8 @@ var UI = (function () {
     start: function () {
       el = document.getElementById('screen');
       window.handleBack = back;
+      try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      window.addEventListener('hashchange', onHash);
       window.onAppPause = function () { if (G.S && G.S.user != null && stack[stack.length - 1].name !== 'match') autosave(); };
       reset('title');
     }
