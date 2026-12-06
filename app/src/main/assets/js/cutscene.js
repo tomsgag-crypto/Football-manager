@@ -15,28 +15,44 @@ var CUT = (function () {
   }
   function bright(c) { var n = [1, 3, 5].map(function (i) { return parseInt(c.slice(i, i + 2), 16); }); return n[0] * 0.3 + n[1] * 0.59 + n[2] * 0.11; }
 
-  // ---------- poses (angles in radians: 0 = straight down, + = towards screen right) ----------
-  var STAND = { lt: -0.07, ls: -0.05, rt: 0.07, rs: 0.05, la: -0.3, lf: -0.15, ra: 0.3, rf: 0.15, lean: 0 };
-  function mix(a, b, k) { var o = {}; for (var key in a) o[key] = lerp(a[key], b[key] == null ? a[key] : b[key], k); return o; }
+  // ---------- poses ----------
+  // Each limb is [side, pitch, bend] in radians. side: out to the side (+ = screen right);
+  // pitch: swung forward (+) or back (-); bend: knee (foot goes back) or elbow (hand comes forward).
+  // Limbs are worked out in 3D and squashed flat, so a leg swinging towards or away from the camera
+  // gets shorter instead of flapping sideways.
+  function P_(L, R, AL, AR, lean) { return { L: L, R: R, AL: AL, AR: AR, lean: lean || 0 }; }
+  var STAND = P_([-0.07, 0, 0.05], [0.07, 0, 0.05], [-0.22, 0, 0.2], [0.22, 0, 0.2]);
+  function mix(a, b, k) {
+    var o = {};
+    for (var key in a) o[key] = Array.isArray(a[key]) ? a[key].map(function (v, i) { return lerp(v, b[key][i], k); }) : lerp(a[key], b[key] == null ? a[key] : b[key], k);
+    return o;
+  }
   function run(p) {
-    var s = Math.sin(p), c = Math.max(0, Math.sin(p + 1.2)), d = Math.max(0, -Math.sin(p + 1.2));
-    return { lt: -0.1 + s * 0.28, ls: -0.1 + s * 0.28 - c * 1.3, rt: 0.1 - s * 0.28, rs: 0.1 - s * 0.28 + d * 1.3,
-      la: -0.35 - s * 0.6, lf: -0.35 - s * 0.6 - 0.9, ra: 0.35 + s * 0.6, rf: 0.35 + s * 0.6 + 0.9, lean: 0.04 };
+    var s = Math.sin(p);
+    return P_([-0.08, 0.65 * s, 0.25 + 1.5 * Math.max(0, -s)], [0.08, -0.65 * s, 0.25 + 1.5 * Math.max(0, s)],
+      [-0.18, -0.7 * s, 1.4], [0.18, 0.7 * s, 1.4], 0.06);
   }
   // right-footed strike: k 0 = plant, 0.5 = contact, 1 = follow-through
   function kick(k) {
-    if (k < 0.5) { var a = k / 0.5; return { lt: -0.12, ls: -0.08, rt: lerp(0.15, 0.45, a), rs: lerp(0.15, 2.3, a), la: -1.1, lf: -1.3, ra: 0.7, rf: 0.9, lean: -0.08 }; }
-    var b = (k - 0.5) / 0.5;
-    return { lt: -0.12, ls: -0.08, rt: lerp(0.0, -0.9, b), rs: lerp(0.0, -1.5, b), la: -1.3, lf: -1.6, ra: 0.6, rf: 0.8, lean: lerp(-0.05, 0.1, b) };
+    var R = k < 0.5 ? [lerp(0.12, 0.1, k * 2), lerp(-0.1, -0.7, k * 2), lerp(0.4, 1.9, k * 2)]
+      : k < 0.62 ? [0.08, lerp(-0.7, 0.5, (k - 0.5) / 0.12), lerp(1.9, 0.15, (k - 0.5) / 0.12)]
+      : [lerp(0.08, -0.15, (k - 0.62) / 0.38), lerp(0.5, 1.35, (k - 0.62) / 0.38), 0.15];
+    return P_([-0.14, 0.15, 0.35], R, [-1.25, 0.2, 0.4], [0.7, -0.3, 0.5], lerp(-0.05, 0.12, k));
   }
-  var CELEB = { lt: -0.15, ls: -0.15, rt: 0.15, rs: 0.15, la: -2.5, lf: -2.7, ra: 2.5, rf: 2.7, lean: 0 };
-  var GK_READY = { lt: -0.35, ls: 0.12, rt: 0.35, rs: -0.12, la: -1.0, lf: -0.5, ra: 1.0, rf: 0.5, lean: 0 };
-  var GK_DIVE = { lt: -0.25, ls: -0.2, rt: 0.25, rs: 0.35, la: -2.85, lf: -2.95, ra: 2.85, rf: 2.95, lean: 0 };
-  var GK_JUMP = { lt: -0.2, ls: 0.3, rt: 0.2, rs: -0.3, la: -2.7, lf: -2.9, ra: 2.7, rf: 2.9, lean: 0 };
-  var HEAD_JUMP = { lt: -0.35, ls: 0.45, rt: 0.35, rs: -0.45, la: -2.1, lf: -2.4, ra: 2.1, rf: 2.4, lean: 0 };
-  var WALL = { lt: -0.05, ls: -0.05, rt: 0.05, rs: 0.05, la: 0.45, lf: 1.4, ra: -0.45, rf: -1.4, lean: 0 };
-  var SLIDE = { lt: -0.6, ls: -0.6, rt: 0.1, rs: 0.5, la: -1.6, lf: -1.4, ra: 1.2, rf: 1.6, lean: 0 };
-  var DEJECT = { lt: -0.06, ls: -0.04, rt: 0.06, rs: 0.04, la: -0.5, lf: -2.6, ra: 0.5, rf: 2.6, lean: 0.15 };
+  var CELEB = P_([-0.12, 0, 0.1], [0.12, 0, 0.1], [-2.6, 0, 0.15], [2.6, 0, 0.15]);
+  var GK_READY = P_([-0.32, 0.45, 0.9], [0.32, 0.45, 0.9], [-0.75, 0.6, 0.7], [0.75, 0.6, 0.7]);
+  var GK_DIVE = P_([-0.18, 0.1, 0.25], [0.28, 0.2, 0.6], [-2.85, 0, 0.05], [2.85, 0, 0.05]);
+  var GK_JUMP = P_([-0.2, 0.3, 0.9], [0.2, 0.1, 0.4], [-2.75, 0, 0.1], [2.75, 0, 0.1]);
+  var HEAD_JUMP = P_([-0.22, -0.3, 1.5], [0.22, -0.2, 1.3], [-0.95, 0.4, 0.8], [0.95, 0.4, 0.8], 0.1);
+  var WALL = P_([-0.06, 0, 0.05], [0.06, 0, 0.05], [-0.15, 0.55, 1.2], [0.15, 0.55, 1.2]);
+  var SLIDE = P_([-0.25, 0.3, 0.2], [0.35, 1.2, 0.5], [-1.5, 0, 0.3], [1.1, 0, 0.5]);
+  var DEJECT = P_([-0.07, 0, 0.05], [0.07, 0, 0.05], [-0.25, 0.15, 0.1], [0.25, 0.15, 0.1], 0.18);
+  function overheadPose(k) {      // body flips backwards while the right leg whips up and over
+    return P_([-0.25, lerp(0.2, -0.6, k), lerp(0.4, 1.4, k)], [0.15, lerp(0.3, 2.2, k), lerp(0.9, 0.1, k)], [-1.6, 0, 0.3], [1.6, 0, 0.3]);
+  }
+  function volleyPose(k) {        // leg swings out to the side and through the ball
+    return P_([-0.15, 0.05, 0.2], [lerp(0.4, 1.45, k), lerp(-0.4, 0.5, k), lerp(1.4, 0.15, k)], [-1.4, 0, 0.3], [0.8, -0.3, 0.6], -0.12 * k);
+  }
 
   // ---------- a footballer sprite ----------
   // x, gy: screen position of the point on the ground under him; s: pixels per metre
@@ -46,9 +62,11 @@ var CUT = (function () {
     if (shorts === shirt) shorts = bright(shirt) > 140 ? dark(shirt, 0.55) : '#ffffff';
     var skin = SKIN[o.id % SKIN.length], hair = HAIR[(o.id >> 2) % HAIR.length];
     var thigh = 0.25 * h, shin = 0.25 * h;
-    function end(p, a, len) { return [p[0] + Math.sin(a) * len, p[1] + Math.cos(a) * len]; }
+    // a limb segment from a point, given side / pitch angles (3D, drawn flat)
+    function end(p, side, pitch, len) { return [p[0] + Math.sin(side) * len, p[1] + Math.cos(side) * Math.cos(pitch) * len]; }
     var hipL = [-0.055 * h, 0], hipR = [0.055 * h, 0];
-    var kneeL = end(hipL, P.lt, thigh), footL = end(kneeL, P.ls, shin), kneeR = end(hipR, P.rt, thigh), footR = end(kneeR, P.rs, shin);
+    var kneeL = end(hipL, P.L[0], P.L[1], thigh), footL = end(kneeL, P.L[0] * 0.6, P.L[1] - P.L[2], shin);
+    var kneeR = end(hipR, P.R[0], P.R[1], thigh), footR = end(kneeR, P.R[0] * 0.6, P.R[1] - P.R[2], shin);
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x, gy, h * 0.2, h * 0.05, 0, 0, 7); ctx.fill();
     ctx.save();
@@ -61,17 +79,17 @@ var CUT = (function () {
       ctx.strokeStyle = '#141018'; ctx.lineWidth = w + ol * 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
-    function leg(hip, knee, foot, a) {
+    function leg(hip, knee, foot) {
       var mid = [lerp(hip[0], knee[0], 0.55), lerp(hip[1], knee[1], 0.55)];
       seg(hip, knee, lw * 1.1, skin); seg(hip, mid, lw * 1.25, shorts);
       var sock = [lerp(knee[0], foot[0], 0.2), lerp(knee[1], foot[1], 0.2)];
       seg(knee, foot, lw * 0.95, skin); seg(sock, foot, lw, socks);
       // boot
-      ctx.save(); ctx.translate(foot[0], foot[1]); ctx.rotate(-a + (o.view === 'front' ? 0 : 0));
-      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(0, lw * 0.25, lw * 0.75, lw * 0.5, 0, 0, 7); ctx.fill();
-      ctx.restore();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(foot[0], foot[1] + lw * 0.2, lw * 0.75, lw * 0.5, 0, 0, 7); ctx.fill();
     }
-    leg(hipL, kneeL, footL, P.ls); leg(hipR, kneeR, footR, P.rs);
+    // the leg further from the camera is drawn first
+    var zL = Math.sin(P.L[1]) * (o.view === 'front' ? -1 : 1), zR = Math.sin(P.R[1]) * (o.view === 'front' ? -1 : 1);
+    if (zL >= zR) { leg(hipL, kneeL, footL); leg(hipR, kneeR, footR); } else { leg(hipR, kneeR, footR); leg(hipL, kneeL, footL); }
     // upper body leans from the hip
     ctx.save(); ctx.rotate(P.lean || 0);
     // shorts
@@ -87,7 +105,8 @@ var CUT = (function () {
     } else if (o.view === 'front') { ctx.fillStyle = shade; ctx.fillRect(0.035 * h, -0.24 * h, 0.03 * h, 0.035 * h); }
     // arms
     var shL = [-0.12 * h, -0.26 * h], shR = [0.12 * h, -0.26 * h];
-    var elL = end(shL, P.la, 0.15 * h), hdL = end(elL, P.lf, 0.14 * h), elR = end(shR, P.ra, 0.15 * h), hdR = end(elR, P.rf, 0.14 * h);
+    var elL = end(shL, P.AL[0], P.AL[1], 0.15 * h), hdL = end(elL, P.AL[0], P.AL[1] + P.AL[2], 0.14 * h);
+    var elR = end(shR, P.AR[0], P.AR[1], 0.15 * h), hdR = end(elR, P.AR[0], P.AR[1] + P.AR[2], 0.14 * h);
     var hand = o.gk ? '#e8ff70' : skin;
     seg(elL, hdL, lw * 0.8, skin); seg(shL, elL, lw * 0.95, shirt);
     seg(elR, hdR, lw * 0.8, skin); seg(shR, elR, lw * 0.95, shirt);
@@ -123,7 +142,7 @@ var CUT = (function () {
     // contact point
     c.CP = { x: X0, y: type === 'header' ? 2.3 : type === 'volley' ? 0.75 : type === 'overhead' ? 1.9 : 0.11, z: dist };
     c.back = type === 'tapin' ? 9 : type === 'penalty' ? 6.5 : 7;
-    c.camZ = dist + c.back; c.camX = X0 * 0.55; c.camH = 3.4;
+    c.camZ = dist + c.back; c.camX = X0 * 0.85; c.camH = 3.4;
     for (var i = 0; i < 260; i++) c.crowd.push([Math.random(), Math.random(), ['#ffff77', '#ff7777', '#77ffee', '#ffffff', '#a0a0ff', '#77dd77', '#ff9933'][i % 7], Math.random() * 6]);
     c.shooterNum = num(out.shooter);
     return c;
@@ -214,12 +233,12 @@ var CUT = (function () {
     } else if (c.type === 'overhead') {
       sx = lerp(startX, CP.x, ease(runK)); sz = lerp(c.dist - 1.5, CP.z + 0.3, ease(runK)); view = runK < 0.6 ? 'front' : 'back';
       var ok = clamp((f - (KC - 0.14)) / 0.3, 0, 1);
-      spose = ok > 0 ? { lt: lerp(0.3, -0.5, ok), ls: lerp(0.5, -0.4, ok), rt: lerp(-0.2, 0.4, ok), rs: lerp(-0.3, 0.2, ok), la: -1.7, lf: -1.9, ra: 1.7, rf: 1.9, lean: 0 } : run(t / 70);
+      spose = ok > 0 ? overheadPose(ease(ok)) : run(t / 70);
       if (ok > 0) { srot = -Math.PI * 0.9 * ease(ok * 1.3) * c.crossSide; shipH = 1.0 + Math.sin(Math.PI * Math.min(1, ok * 1.1)) * 0.9; if (ok > 0.75) { shipH = lerp(shipH, 0.3, (ok - 0.75) * 4); } }
     } else if (c.type === 'volley') {
       sx = lerp(startX, CP.x - 0.9, ease(runK)); sz = lerp(startZ, CP.z + 0.2, ease(runK));
       var vk = clamp((f - (KC - 0.1)) / 0.22, 0, 1);
-      spose = vk > 0 ? { lt: -0.15, ls: -0.1, rt: lerp(0.3, 1.75, ease(vk * 1.6)), rs: lerp(0.8, 1.6, ease(vk * 1.6)), la: -1.4, lf: -1.6, ra: 0.6, rf: 1.0, lean: -0.35 * Math.min(1, vk * 2) } : run(t / 70);
+      spose = vk > 0 ? volleyPose(ease(Math.min(1, vk * 1.6))) : run(t / 70);
       if (vk > 0) srot = -0.3 * Math.sin(Math.PI * Math.min(1, vk));
     } else {
       // run-up and strike (tap-ins are a short stab)
@@ -318,5 +337,5 @@ var CUT = (function () {
     ctx.strokeStyle = '#141018'; ctx.lineWidth = w + 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(cc.x, cc.y); ctx.lineTo(d.x, d.y); ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(cc.x, cc.y); ctx.lineTo(d.x, d.y); ctx.stroke();
   }
-  return { make: make, draw: draw, dur: dur };
+  return { make: make, draw: draw, dur: dur, _footy: footy, _poses: { STAND: STAND, run: run, kick: kick, CELEB: CELEB, GK_READY: GK_READY, GK_DIVE: GK_DIVE, GK_JUMP: GK_JUMP, HEAD_JUMP: HEAD_JUMP, WALL: WALL, SLIDE: SLIDE, DEJECT: DEJECT, overhead: overheadPose, volley: volleyPose } };
 })();
