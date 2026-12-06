@@ -1,7 +1,7 @@
 // Live match engine. The match is a run of ACTIONS (passes, shots, tackles). Goals come from the shots,
 // so subs, fitness, tactics and injuries change what happens. The screen animates one action every 0.75s
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
-var K = { goal: 0.11, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3 };   // match tuning
+var K = { goal: 0.078, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
 
@@ -15,7 +15,8 @@ function LiveMatch(hId, aId, userId) {
   this.log = [];
   this.userId = userId;
   this.lastPass = [null, null];
-  this.st = [0, 1].map(function () { return { poss: 0, shots: 0, ot: 0, passes: 0, ok: 0, tackles: 0, saves: 0, corners: 0 }; });
+  this.st = [0, 1].map(function () { return { poss: 0, shots: 0, ot: 0, passes: 0, ok: 0, tackles: 0, saves: 0, corners: 0, fouls: 0, yel: 0, red: 0, pens: 0 }; });
+  this.setPiece = null; this.lastAct = null;
   var strs = [hId, aId].map(function (cid) { return G.strength(S.clubs[cid]); });
   this.teams = [hId, aId].map(function (cid, side) {
     var c = S.clubs[cid], xi = G.lineup(c), user = cid === userId;
@@ -27,7 +28,7 @@ function LiveMatch(hId, aId, userId) {
     // computer managers pick a style: go for it against weaker sides, sit back against stronger ones
     var gap = strs[side] - strs[1 - side];
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
-      subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user,
+      subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user, yel: {}, reds: 0, sentOff: {},
       ment: user ? (c.ment || 0) : (gap > 4 ? 1 : gap < -4 ? -1 : 0),
       pass: user ? (c.pass || 'mixed') : ['mixed', 'mixed', 'short', 'long'][Math.floor(Math.random() * 4)] };
     xi.forEach(function (id) { self.enter(t, id); });
@@ -49,7 +50,7 @@ LiveMatch.prototype = {
 
   // Put the players on the pitch into formation slots (GK, defenders, midfielders, forwards)
   assign: function (t, keepOrder) {
-    var self = this, left = t.on.slice(), slots = G.slotList(t.formation), out = [];
+    var self = this, left = t.on.slice(), slots = this.slotsFor(t), out = [];
     if (keepOrder) { out = t.on.slice(); left = []; }       // the manager's own arrangement
     else slots.forEach(function (s, i) {                       // natural positions, best first
       var best = left.filter(function (id) { return self.P(id).p === s; }).sort(function (a, b) { return self.P(b).r - self.P(a).r; })[0];
@@ -63,9 +64,20 @@ LiveMatch.prototype = {
     t.base = slots.map(function (s) {
       idx[s] = (idx[s] || 0) + 1;
       var y = 64 * idx[s] / (counts[s] + 1), x = lineX[s];
+      if (s === 'G') y = 32;
       if (s === 'M' && counts.M >= 4 && (idx.M === 1 || idx.M === counts.M)) x += 4;    // wide men push on
       return { x: t.side ? 100 - x : x, y: y };
     });
+  },
+  // Formation slots, minus one for each player sent off (lose a forward first, then a midfielder)
+  slotsFor: function (t) {
+    var s = G.slotList(t.formation).slice();
+    for (var r = 0; r < t.reds; r++) {
+      var cnt = function (k) { return s.filter(function (x) { return x === k; }).length; };
+      var k = cnt('F') > 1 ? 'F' : cnt('M') > 2 ? 'M' : cnt('F') ? 'F' : 'M';
+      s.splice(s.lastIndexOf(k), 1);
+    }
+    return s;
   },
   // Fitness right now: drains as he plays (faster when attacking, and for older legs)
   fit: function (t, id) {
@@ -147,7 +159,14 @@ LiveMatch.prototype = {
     var dribEdge = (G.skill(this.P(carrier), 'pc') + G.skill(this.P(carrier), 'at')) / 2 - this.P(carrier).r;
     var wantDribble = !wantShot && slot !== 'G' && Math.random() < 0.2 + dribEdge / 60 + (slot === 'F' ? 0.12 : slot === 'M' ? 0.05 : -0.1) + (prog > 0.55 && !inBox ? 0.1 : 0) + att.ment * 0.06;
 
-    if (wantDribble) {
+    var la = this.lastAct; this.lastAct = null;
+    // a cross just arrived in the box: get a shot away first time
+    var cross = la && la.kind === 'pass' && la.to === carrier && la.cross && inBox;
+    if (cross && Math.random() < 0.7) { wantShot = true; wantDribble = false; }
+
+    if (this.setPiece && this.setPiece.team === att.side) {
+      out = this.doSetPiece(att, def, from, m);
+    } else if (wantDribble) {
       // Run with the ball: pace and flair v the tackling of the nearest defenders
       var dir = att.side ? -1 : 1, len = 5 + Math.random() * 7 + Math.max(0, dribEdge) / 5;
       var nx = Math.max(2, Math.min(98, b.x + dir * len)), ny = b.y + (prog > 0.65 ? (32 - b.y) * 0.4 : 0) + (Math.random() - 0.5) * 8;
@@ -156,7 +175,11 @@ LiveMatch.prototype = {
       var pTk = Math.min(0.6, K.tk * Math.exp((sD - sA) / K.is + tk) * (prog > 0.7 ? 1.25 : 1) * (def.ment === -1 ? 1.15 : def.ment === 1 ? 0.9 : 1));
       var nearest = null, nd = 1e9;
       def.on.forEach(function (id, i) { if (def.slots[i] === 'G' || def.injured[id]) return; var q = def.pos[id], d = Math.hypot(q.x - nx, q.y - ny); if (d < nd) { nd = d; nearest = id; } });
-      if (nearest != null && Math.random() < pTk) {
+      var boxAt = this.progress(att, nx) > 0.84 && Math.abs(ny - 32) < 20;
+      var pFoul = K.foul * (def.ment === -1 ? 1.2 : 1) * (boxAt ? K.boxFoul : prog > 0.6 ? 1.3 : 1);
+      if (nearest != null && Math.random() < pFoul) {
+        out = this.foul(att, def, carrier, nearest, (b.x + nx) / 2 + dir * len * 0.3, ny, m, from);
+      } else if (nearest != null && Math.random() < pTk) {
         this.st[def.side].tackles++;
         this.rate(att, carrier, -0.08); this.rate(def, nearest, def.slots[def.on.indexOf(nearest)] === 'D' ? 0.2 : 0.14);
         if (Math.random() < 0.25) this.say(m, this.short(nearest) + ' TACKLES ' + this.short(carrier));
@@ -164,43 +187,16 @@ LiveMatch.prototype = {
         this.lastPass[att.side] = null;
         this.ball = { team: def.side, carrier: nearest, x: (b.x + nx) / 2, y: (b.y + ny) / 2 };
       } else {
-        var into = !inBox && this.progress(att, nx) > 0.84 && Math.abs(ny - 32) < 20;
+        var into = !inBox && boxAt;
         this.rate(att, carrier, into ? 0.12 : 0.05);
         if (nearest != null && Math.random() < (into ? 0.6 : 0.12)) this.say(m, into ? this.short(carrier) + ' DRIBBLES INTO THE BOX!' : this.short(carrier) + ' SKIPS PAST ' + this.short(nearest));
         out = { kind: 'dribble', from: from, to: { x: nx, y: ny }, team: att.side };
+        this.lastAct = { kind: 'dribble', to: carrier };
         this.ball = { team: att.side, carrier: carrier, x: nx, y: ny };
       }
     } else if (wantShot) {
-      // Shot: shooting v goalkeeping, and the attack v the defence
-      var keeper = this.keeper(def);
-      var duel = (this.edge(att, carrier, 'sh') - this.edge(def, keeper, 'gk') + 2) / 25;
-      var unit = (this.teamEdge(att, 'at') - this.teamEdge(def, 'df') + 3) / 30;
-      var tac = (def.ment === -1 ? -0.12 : def.ment === 1 ? 0.12 : 0) + (att.ment === -1 ? -0.15 : att.ment === 1 ? 0.05 : 0);
-      var pGoal = Math.max(0.04, Math.min(0.5, K.goal * Math.exp((sA - sD) / K.gs + duel + unit + tac) * (inBox ? 1 + (prog - 0.84) * 2.5 : 0.4)));
-      var goalX = att.side ? 0 : 100, gy = 32 + (Math.random() - 0.5) * 6;
-      this.rate(att, carrier, 0.02); this.st[att.side].shots++;
-      if (Math.random() < pGoal) {
-        this.score[att.side]++; this.st[att.side].ot++;
-        this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier });
-        this.say(m, 'GOAL! ' + this.P(carrier).n + ' (' + att.club.name + ')', 'goal');
-        this.rate(att, carrier, 0.9);
-        var ast = this.lastPass[att.side];
-        if (ast != null && ast !== carrier && att.on.indexOf(ast) >= 0) this.rate(att, ast, 0.6);
-        this.rate(def, keeper, -0.5);
-        def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, -0.2); });
-        out = { kind: 'goal', from: from, to: { x: goalX, y: gy }, team: att.side, shooter: carrier, keeper: keeper, def: this.nearestDef(def, carrier), res: 'goal' };
-        this.ball = { team: def.side, carrier: this.centrePlayer(def), x: 50, y: 32 };
-      } else {
-        var saved = Math.random() < 0.42;
-        this.say(m, saved ? 'SHOT BY ' + this.short(carrier) + '... SAVED!' : this.short(carrier) + ' SHOOTS... WIDE!');
-        if (saved) { this.st[att.side].ot++; this.st[def.side].saves++; if (Math.random() < 0.4) this.st[att.side].corners++; }
-        else if (Math.random() < 0.12) this.st[att.side].corners++;
-        if (saved) this.rate(def, keeper, 0.35); else this.rate(att, carrier, -0.2);
-        def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, 0.1); });      // the back line kept it out
-        out = { kind: 'shot', from: from, to: { x: goalX, y: saved ? gy : (Math.random() < 0.5 ? 26 : 38) }, team: att.side, shooter: carrier, keeper: keeper, def: this.nearestDef(def, carrier), res: saved ? 'saved' : 'wide' };
-        this.ball = { team: def.side, carrier: keeper, x: def.side ? 96 : 4, y: 32 };
-      }
-      this.lastPass = [null, null];
+      var type = !inBox ? 'long' : cross ? this.airType(att, carrier) : prog > 0.95 && Math.random() < 0.3 ? 'tapin' : 'box';
+      out = this.shoot(att, def, carrier, type, from, m, { crosser: cross ? la.from : null, prog: prog, sA: sA, sD: sD });
     } else {
       // Pass to a team-mate. Possession = short and safe; long ball = big forward balls, riskier
       var fwdW = att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : 12;
@@ -221,17 +217,32 @@ LiveMatch.prototype = {
         // Intercepted: nearest defender to the middle of the pass wins it
         var mx = (b.x + tp.x) / 2, my = (b.y + tp.y) / 2, best = null, bd = 1e9;
         def.on.forEach(function (id) { var p = def.pos[id], d = Math.hypot(p.x - mx, p.y - my); if (d < bd && !def.injured[id]) { bd = d; best = id; } });
-        this.st[att.side].passes++; this.st[def.side].tackles++;
-        out = { kind: 'lost', from: from, to: { x: mx, y: my }, team: att.side };
-        if (Math.random() < 0.15) this.say(m, this.short(best) + ' WINS THE BALL');
-        this.rate(att, carrier, -0.12); this.rate(def, best, def.slots[def.on.indexOf(best)] === 'D' ? 0.2 : 0.14);
-        this.lastPass[att.side] = null;
-        this.ball = { team: def.side, carrier: best, x: mx, y: my };
+        this.st[att.side].passes++;
+        var crossIn = this.progress(att, tp.x) > 0.84 && Math.abs(b.y - 32) > 18;
+        if (Math.random() < K.foul * 0.5) {
+          out = this.foul(att, def, to, best, mx, my, m, from);
+        } else if (crossIn && Math.random() < 0.6) {
+          this.st[att.side].corners++;
+          this.say(m, this.short(best) + ' HEADS IT BEHIND. CORNER.');
+          this.setPiece = { kind: 'corner', team: att.side };
+          out = { kind: 'lost', from: from, to: { x: tp.x, y: tp.y }, team: att.side };
+          this.ball = { team: att.side, carrier: carrier, x: att.side ? 1 : 99, y: b.y < 32 ? 1 : 63 };
+        } else {
+          this.st[def.side].tackles++;
+          out = { kind: 'lost', from: from, to: { x: mx, y: my }, team: att.side };
+          if (Math.random() < 0.15) this.say(m, this.short(best) + ' WINS THE BALL');
+          this.rate(att, carrier, -0.12); this.rate(def, best, def.slots[def.on.indexOf(best)] === 'D' ? 0.2 : 0.14);
+          this.lastPass[att.side] = null;
+          this.ball = { team: def.side, carrier: best, x: mx, y: my };
+        }
       } else {
         this.st[att.side].passes++; this.st[att.side].ok++;
+        var wide = Math.abs(b.y - 32) > 18, tbox = this.progress(att, tp.x) > 0.84 && Math.abs(tp.y - 32) < 20;
         out = { kind: 'pass', from: from, to: { x: tp.x, y: tp.y }, team: att.side };
         this.rate(att, carrier, dist > 25 ? 0.06 : 0.03);
         this.lastPass[att.side] = carrier;
+        this.lastAct = { kind: 'pass', from: carrier, to: to, cross: tbox && (wide || dist > 25) };
+        if (this.lastAct.cross && Math.random() < 0.2) this.say(m, this.short(carrier) + ' CROSSES INTO THE BOX...');
         this.ball = { team: att.side, carrier: to, x: tp.x + (att.side ? -2 : 2), y: tp.y };
       }
     }
@@ -242,6 +253,145 @@ LiveMatch.prototype = {
     this.teams.forEach(function (t) { if (!t.user) this.aiSubs(t); }, this);
     if (this.action >= this.total) { this.done = true; this.finishRatings(); this.say(90, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
     return out;
+  },
+  // What kind of attempt a cross produces
+  airType: function (att, id) {
+    var p = this.P(id), r = Math.random(), flair = (G.skill(p, 'at') - 60) / 400;
+    return r < 0.45 ? 'header' : r < 0.7 ? 'tapin' : r < 0.95 - flair ? 'volley' : 'overhead';
+  },
+  // Take a shot of a given type. Returns the action for the screen.
+  shoot: function (att, def, carrier, type, from, m, o) {
+    var self = this, keeper = this.keeper(def), prog = o.prog, P = this.P(carrier);
+    var sA = this.strength(att) + (att.side ? 0 : K.home), sD = this.strength(def) + (def.side ? 0 : K.home);
+    var sk = type === 'header' ? (G.skill(P, 'at') + G.skill(P, 'sh')) / 2 : G.skill(P, 'sh');
+    var duel = (sk - this.rating(att, carrier) - this.edge(def, keeper, 'gk') + 2) / 25;
+    var unit = (this.teamEdge(att, 'at') - this.teamEdge(def, 'df') + 3) / 30;
+    var tac = (def.ment === -1 ? -0.12 : def.ment === 1 ? 0.12 : 0) + (att.ment === -1 ? -0.15 : att.ment === 1 ? 0.05 : 0);
+    var mult = { long: 0.4, box: 1 + Math.max(0, prog - 0.84) * 2.5, tapin: 2.6, header: 0.85, volley: 0.95, overhead: 0.7, freekick: 0.55 }[type] || 1;
+    var pGoal = type === 'penalty' ? Math.max(0.55, Math.min(0.88, 0.66 + duel * 0.4))
+      : Math.max(0.03, Math.min(0.6, K.goal * Math.exp((sA - sD) / K.gs + duel + unit + tac) * mult));
+    var goalX = att.side ? 0 : 100, gy = 32 + (Math.random() - 0.5) * 6, out;
+    var NAME = { long: 'FROM DISTANCE', box: '', tapin: 'TAP IN', header: 'HEADER', volley: 'VOLLEY', overhead: 'OVERHEAD KICK', freekick: 'FREE KICK', penalty: 'PENALTY' }[type];
+    this.rate(att, carrier, 0.02); this.st[att.side].shots++;
+    var info = { shooter: carrier, keeper: keeper, def: this.nearestDef(def, carrier), type: type, crosser: o.crosser, wall: o.wall || null, team: att.side };
+    if (Math.random() < pGoal) {
+      this.score[att.side]++; this.st[att.side].ot++;
+      this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier, how: type });
+      this.say(m, 'GOAL! ' + this.P(carrier).n + (NAME ? ' (' + NAME + ')' : '') + ' - ' + att.club.name, 'goal');
+      this.rate(att, carrier, type === 'overhead' ? 1.3 : type === 'long' || type === 'freekick' ? 1.1 : type === 'penalty' ? 0.6 : 0.9);
+      var ast = o.crosser != null ? o.crosser : this.lastPass[att.side];
+      if (ast != null && ast !== carrier && att.on.indexOf(ast) >= 0) this.rate(att, ast, 0.6);
+      this.rate(def, keeper, type === 'penalty' ? -0.1 : -0.5);
+      def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, -0.2); });
+      out = { kind: 'goal', from: from, to: { x: goalX, y: gy }, team: att.side, res: 'goal' };
+      this.ball = { team: def.side, carrier: this.centrePlayer(def), x: 50, y: 32 };
+    } else {
+      var pSave = { tapin: 0.65, header: 0.45, volley: 0.4, overhead: 0.35, long: 0.45, box: 0.45, freekick: 0.35, penalty: 0.7 }[type];
+      var saved = Math.random() < pSave, over = !saved && (type === 'long' || type === 'volley' || type === 'overhead' || type === 'freekick' || type === 'header') && Math.random() < 0.5;
+      var who = this.short(carrier);
+      this.say(m, (type === 'penalty' ? 'PENALTY BY ' + who : type === 'header' ? 'HEADER FROM ' + who : type === 'volley' ? who + ' VOLLEYS' : type === 'overhead' ? 'OVERHEAD KICK FROM ' + who : type === 'long' ? who + ' TRIES FROM DISTANCE' : type === 'freekick' ? who + ' FREE KICK' : 'SHOT BY ' + who) +
+        '... ' + (saved ? 'SAVED!' : over ? 'OVER!' : 'WIDE!'));
+      if (saved) { this.st[att.side].ot++; this.st[def.side].saves++; this.rate(def, keeper, type === 'penalty' ? 1.2 : 0.35); }
+      else this.rate(att, carrier, type === 'penalty' ? -0.8 : -0.2);
+      def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, 0.1); });
+      out = { kind: 'shot', from: from, to: { x: goalX, y: saved ? gy : (Math.random() < 0.5 ? 26 : 38) }, team: att.side, res: saved ? 'saved' : 'wide', over: over };
+      this.ball = { team: def.side, carrier: keeper, x: def.side ? 96 : 4, y: 32 };
+      // keeper tips it round the post / a defender deflects it behind: corner
+      if (type !== 'penalty' && Math.random() < (saved ? 0.55 : 0.3)) {
+        this.st[att.side].corners++;
+        this.setPiece = { kind: 'corner', team: att.side };
+        this.ball = { team: att.side, carrier: carrier, x: att.side ? 1 : 99, y: Math.random() < 0.5 ? 1 : 63 };
+        out.corner = true;
+      }
+    }
+    for (var k in info) out[k] = info[k];
+    this.lastPass = [null, null];
+    return out;
+  },
+  // Corners, penalties and free kicks
+  doSetPiece: function (att, def, from, m) {
+    var sp = this.setPiece, self = this; this.setPiece = null;
+    var outfield = att.on.filter(function (id, i) { return att.slots[i] !== 'G' && !att.injured[id]; });
+    var best = function (k) { return outfield.slice().sort(function (a, b) { return G.skill(self.P(b), k) - G.skill(self.P(a), k); })[0]; };
+    var prog = this.progress(att, this.ball.x);
+    if (sp.kind === 'penalty') {
+      var taker = best('sh');
+      this.ball = { team: att.side, carrier: taker, x: att.side ? 12 : 88, y: 32 };
+      return this.shoot(att, def, taker, 'penalty', { x: this.ball.x, y: 32 }, m, { prog: 0.88 });
+    }
+    if (sp.kind === 'freekick') {
+      var fk = best('sh'), wall = def.on.filter(function (id, i) { return def.slots[i] !== 'G'; }).slice(0, 4);
+      this.say(m, fk === this.ball.carrier ? this.short(fk) + ' STANDS OVER THE FREE KICK...' : this.short(fk) + ' WILL TAKE THE FREE KICK...');
+      return this.shoot(att, def, fk, 'freekick', from, m, { prog: prog, wall: wall });
+    }
+    // corner: whipped into the box
+    var tk = best('pa');
+    var heads = outfield.filter(function (id) { return id !== tk; }).sort(function (a, b) { return (G.skill(self.P(b), 'at') + (self.P(b).p === 'D' ? 6 : 0)) - (G.skill(self.P(a), 'at') + (self.P(a).p === 'D' ? 6 : 0)); }).slice(0, 4);
+    var target = heads[Math.floor(Math.random() * heads.length)];
+    var spot = { x: att.side ? 9 : 91, y: 32 + (Math.random() - 0.5) * 14 };
+    if (Math.random() < 0.38) {
+      this.say(m, this.short(tk) + ' SWINGS IN THE CORNER...');
+      this.ball = { team: att.side, carrier: target, x: spot.x, y: spot.y };
+      var o = this.shoot(att, def, target, Math.random() < 0.75 ? 'header' : Math.random() < 0.8 ? 'volley' : 'overhead', from, m, { prog: 0.91, crosser: tk });
+      o.fromCorner = { x: from.x, y: from.y };
+      return o;
+    }
+    var clear = this.nearestDef(def, target) || def.on[1];
+    this.say(m, 'CORNER CLEARED BY ' + this.short(clear));
+    this.rate(def, clear, 0.08);
+    this.ball = { team: def.side, carrier: clear, x: att.side ? 20 : 80, y: spot.y };
+    return { kind: 'lost', from: from, to: { x: spot.x, y: spot.y }, team: att.side };
+  },
+  // A foul: free kick, maybe a card, maybe a penalty
+  foul: function (att, def, victim, offender, x, y, m, from) {
+    x = Math.max(1, Math.min(99, x)); y = Math.max(2, Math.min(62, y));
+    var p = this.progress(att, x), inBox = p > 0.84 && Math.abs(y - 32) < 20, side = def.side ? 'a' : 'h';
+    this.st[def.side].fouls++;
+    this.rate(def, offender, -0.1);
+    var r = Math.random(), card = null;
+    if (r < K.red || (inBox && r < K.red * 2)) card = 'red';
+    else if (r < (K.yel + (inBox ? 0.15 : 0)) * (def.yel[offender] ? 0.35 : 1)) card = def.yel[offender] ? 'red2' : 'yellow';     // booked players are careful
+    var name = this.P(offender).n;
+    if (!card && Math.random() < 0.35) this.say(m, 'FOUL BY ' + this.short(offender) + ' ON ' + this.short(victim));
+    if (card === 'yellow') {
+      def.yel[offender] = 1; this.st[def.side].yel++; this.rate(def, offender, -0.3);
+      this.ev.push({ m: m, side: side, type: 'yellow', pid: offender });
+      this.say(m, 'YELLOW CARD: ' + name + ' (' + def.club.name + ')', 'yel');
+    } else if (card) {
+      if (card === 'red2') { this.st[def.side].yel++; this.ev.push({ m: m, side: side, type: 'yellow', pid: offender }); }
+      this.st[def.side].red++; this.rate(def, offender, -1.5);
+      this.ev.push({ m: m, side: side, type: 'red', pid: offender, ban: card === 'red2' ? 1 : 1 + Math.floor(Math.random() * 3) });
+      this.say(m, (card === 'red2' ? 'SECOND YELLOW! ' : 'RED CARD! ') + name + ' IS SENT OFF!', 'red');
+      this.sendOff(def, offender);
+    }
+    var out = { kind: 'foul', from: from, to: { x: x, y: y }, team: att.side, card: card, offender: offender };
+    this.ball = { team: att.side, carrier: victim, x: x, y: y };
+    this.lastPass[att.side] = null;
+    if (inBox) {
+      this.st[att.side].pens++;
+      this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'pen', pid: victim });
+      this.say(m, 'PENALTY TO ' + att.club.name + '!', 'goal');
+      this.setPiece = { kind: 'penalty', team: att.side };
+      out.pen = true;
+    } else if (p > 0.68 && Math.abs(y - 32) < 20 && Math.random() < 0.22) {
+      this.say(m, 'FREE KICK IN A DANGEROUS POSITION', 'c');
+      this.setPiece = { kind: 'freekick', team: att.side };
+    }
+    return out;
+  },
+  sendOff: function (t, id) {
+    var i = t.on.indexOf(id); if (i < 0) return;
+    t.end = t.end || {}; t.end[id] = this.fit(t, id);
+    t.on.splice(i, 1); t.reds++; t.sentOff[id] = 1;
+    var wasGK = t.slots[i] === 'G';
+    this.assign(t, false); this.place();
+    if (t.user) { this.userRed = id; return; }
+    // computer manager: bring the reserve keeper on if the keeper went
+    if (wasGK && t.subsLeft) {
+      var gk = t.bench.filter(function (b) { return this.P(b).p === 'G'; }, this)[0];
+      var out = t.on[t.slots.indexOf('G')];
+      if (gk != null && out != null) this.sub(t, out, gk);
+    }
   },
   finishRatings: function () {
     var self = this;
@@ -307,7 +457,8 @@ LiveMatch.prototype = {
   stats: function () {
     var st = this.st, tp = (st[0].poss + st[1].poss) || 1;
     return st.map(function (x) {
-      return { possPct: Math.round(100 * x.poss / tp), shots: x.shots, ot: x.ot, passes: x.passes, passPct: x.passes ? Math.round(100 * x.ok / x.passes) : 0, tackles: x.tackles, saves: x.saves, corners: x.corners };
+      return { possPct: Math.round(100 * x.poss / tp), shots: x.shots, ot: x.ot, passes: x.passes, passPct: x.passes ? Math.round(100 * x.ok / x.passes) : 0, tackles: x.tackles, saves: x.saves, corners: x.corners,
+        fouls: x.fouls, yel: x.yel, red: x.red, pens: x.pens };
     });
   },
   // Finish: everything the season needs (same shape as G.simulate), plus fitness and match ratings

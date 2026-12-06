@@ -100,7 +100,7 @@ var G = (function () {
         r = clamp(Math.round(s + band[2] + gauss() * 2.5), 30, 90);
       }
       var p = { id: S.nextId++, n: e[2], a: age, p: pos, r: r, pot: age <= 23 ? clamp(r + irand(2, 10), r, 95) : r, c: club.id,
-        inj: 0, g: 0, ap: 0, ct: S.season + (r >= 78 ? irand(1, 4) : irand(0, 3)), at: makeSkills(pos), real: 1, fit: 100 };
+        inj: 0, g: 0, ap: 0, ct: S.season + (r >= 78 ? irand(1, 4) : irand(0, 3)), at: makeSkills(pos), real: 1, fit: 100, num: num };
       S.players[p.id] = p; club.squad.push(p.id);
     });
     // top up thin squads (and make sure there are keepers) with academy players
@@ -206,7 +206,7 @@ var G = (function () {
   // Ability adjusted for fitness: a tired star is worth less than a fresh squad player
   function fitF(p) { return 0.6 + 0.4 * (p.fit == null ? 100 : p.fit) / 100; }
   function formRating(p) { return p.r * fitF(p); }
-  function available(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj <= 0; }); }
+  function available(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj <= 0 && !(p.ban > 0); }); }
   function autoXI(c, f) {
     var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], pos = ['G', 'D', 'M', 'F'], xi = [], used = {};
     var av = available(c).sort(function (a, b) { return formRating(b) - formRating(a); });
@@ -225,7 +225,7 @@ var G = (function () {
   function lineup(c) {
     if (!c.xi || c.xi.length !== 11) return autoXI(c);
     var slots = slotList(c.formation), used = {};
-    var out = c.xi.map(function (id) { var p = S.players[id]; return p && p.c === c.id && p.inj <= 0 ? id : null; });
+    var out = c.xi.map(function (id) { var p = S.players[id]; return p && p.c === c.id && p.inj <= 0 && !(p.ban > 0) ? id : null; });
     out.forEach(function (id) { if (id != null) used[id] = 1; });
     var av = available(c).sort(function (a, b) { return b.r - a.r; });
     return out.map(function (id, i) {
@@ -325,6 +325,10 @@ var G = (function () {
     res.ev.forEach(function (e) {
       var p = S.players[e.pid]; if (!p) return;
       if (e.type === 'goal') p.g++;
+      if (e.type === 'red') {
+        p.ban = (p.ban || 0) + (e.ban || 1);
+        if (p.c === S.user) news(p.n + ' is suspended for ' + p.ban + (p.ban === 1 ? ' match' : ' matches') + ' after his red card.');
+      }
       if (e.type === 'injury' && p.inj <= 0) {
         p.inj = e.weeks;
         if (p.c === S.user) news(p.n + ' is injured and out for ' + e.weeks + (e.weeks === 1 ? ' week.' : ' weeks.'));
@@ -395,6 +399,7 @@ var G = (function () {
       c.squad.forEach(function (id) {
         var p = S.players[id];
         p.fit = Math.min(100, (p.fit == null ? 100 : p.fit) + 24);       // a week's rest
+        if (p.ban > 0) { p.ban--; if (p.ban === 0 && c.id === S.user) news(p.n + ' has served his suspension.'); }
         if (p.inj > 0) { p.inj--; if (p.inj === 0 && c.id === S.user) news(p.n + ' is fit again.'); }
       });
       if (c.build) {

@@ -212,9 +212,7 @@ var UI = (function () {
       h('div', { 'class': 'box' }, h('div', { 'class': 'score' }, h('div', { 'class': 'right w' }, club(f.h).name), h('div', null, h('span', { 'class': 'big' }, f.hg + ' - ' + f.ag)), h('div', { 'class': 'w' }, club(f.a).name)),
         f.pen ? h('p', { 'class': 'center y' }, club(f.win).name + ' WIN ' + Math.max(f.pens[0], f.pens[1]) + '-' + Math.min(f.pens[0], f.pens[1]) + ' ON PENALTIES') : null,
         a.res.crowd ? h('p', { 'class': 'center small' }, 'CROWD: ' + a.res.crowd.toLocaleString('en-GB')) : null),
-      h('div', { 'class': 'list small' }, a.res.ev.filter(function (e) { return e.type === 'goal'; }).map(function (e) {
-        return h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:2.5em' }, e.m + "'"), h('span', { 'class': 'grow' }, plr(e.pid) ? plr(e.pid).n : '-'), h('span', null, club(e.side === 'h' ? f.h : f.a).name));
-      })),
+      eventList(a.res.ev, club(f.h), club(f.a)),
       a.res.stats ? (function () { var b = h('div', { 'class': 'mstats box full' }); drawStats(b, a.res.stats, matchKits(club(f.h), club(f.a))); return b; })() : null,
       a.res.mom && plr(a.res.mom.id) ? h('div', { 'class': 'box center' }, h('span', { 'class': 'c' }, 'MAN OF THE MATCH: '), h('span', { 'class': 'y' }, plr(a.res.mom.id).n + ' ' + a.res.mom.r.toFixed(1)),
         h('span', { 'class': 'dim' }, ' (' + club(a.res.hx.indexOf(a.res.mom.id) >= 0 ? f.h : f.a).name + ')')) : null,
@@ -402,6 +400,19 @@ var UI = (function () {
     hk.gk = { c: gks[0] || '#77ffee', s: gks[0] || '#77ffee' }; ak.gk = { c: gks[1] || gks[0] || '#ff66ff', s: gks[1] || gks[0] || '#ff66ff' };
     return [hk, ak];
   }
+  var HOW = { long: 'LONG RANGE', tapin: 'TAP IN', header: 'HEADER', volley: 'VOLLEY', overhead: 'OVERHEAD KICK', freekick: 'FREE KICK', penalty: 'PENALTY' };
+  function eventList(ev, hc, ac) {
+    var l = h('div', { 'class': 'list small' }), any = false;
+    ev.forEach(function (e) {
+      var p = G.S.players[e.pid]; if (!p || e.type === 'pen') return; any = true;
+      var icon = e.type === 'goal' ? h('span', { 'class': 'y' }, '⚽') : e.type === 'yellow' ? h('span', { 'class': 'ycard' }) : e.type === 'red' ? h('span', { 'class': 'rcard' }) : h('span', { 'class': 'r' }, '+');
+      var what = e.type === 'goal' ? (HOW[e.how] ? ' (' + HOW[e.how] + ')' : '') : e.type === 'injury' ? ' INJURED' : e.type === 'red' ? ' SENT OFF' : '';
+      l.appendChild(h('div', { 'class': 'item' }, h('span', { 'class': 'c', style: 'width:2.4em' }, e.m + "'"), h('span', { style: 'width:1.4em' }, icon),
+        h('span', { 'class': 'grow' }, p.n + what), h('span', { 'class': 'dim' }, (e.side === 'h' ? hc : ac).name)));
+    });
+    if (!any) l.appendChild(h('div', { 'class': 'dim' }, 'NOTHING YET'));
+    return l;
+  }
   // match stats: home value · label · away value, with a bar showing the split
   function drawStats(box, st, kit) {
     box.innerHTML = '';
@@ -410,7 +421,11 @@ var UI = (function () {
       ['PASSES', st[0].passes + ' · ' + st[0].passPct + '%', st[1].passes + ' · ' + st[1].passPct + '%', st[0].passes, st[1].passes, 1],
       ['TACKLES WON', st[0].tackles, st[1].tackles, st[0].tackles, st[1].tackles, 1],
       ['SAVES', st[0].saves, st[1].saves, st[0].saves, st[1].saves, 1],
-      ['CORNERS', st[0].corners, st[1].corners, st[0].corners, st[1].corners, 1]];
+      ['CORNERS', st[0].corners, st[1].corners, st[0].corners, st[1].corners, 1],
+      ['FOULS', st[0].fouls, st[1].fouls, st[0].fouls, st[1].fouls, 1],
+      ['YELLOW CARDS', st[0].yel, st[1].yel, st[0].yel, st[1].yel, 1],
+      ['RED CARDS', st[0].red, st[1].red, st[0].red, st[1].red, 1],
+      ['PENALTIES', st[0].pens, st[1].pens, st[0].pens, st[1].pens, 1]];
     rows.forEach(function (r) {
       var tot = (r[3] + r[4]) || 1, hc = kit[0].c === '#333333' ? '#777' : kit[0].c, ac = kit[1].c === '#333333' ? '#777' : kit[1].c;
       box.appendChild(h('div', { 'class': 'srow' + (r[5] ? ' more' : '') },
@@ -434,7 +449,7 @@ var UI = (function () {
     ctrls.className = 'row-btns ctrls';
     var KIT = matchKits(H.club, A.club);
     function swatch(k) { return h('span', { 'class': 'kit', style: 'background:' + k.c + ';border-bottom-color:' + k.s }); }
-    var statsBox = h('div', { 'class': 'mstats' });
+    var statsBox = h('div', { 'class': 'mstats tapbox', onclick: function () { openBoard(); } });
     add(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (H.user ? 'y' : 'w') }, H.club.name, ' ', swatch(KIT[0])), h('div', null, hs, ' - ', as), h('div', { 'class': A.user ? 'y' : 'w' }, swatch(KIT[1]), ' ', A.club.name)),
       h('div', { 'class': 'center small' }, fx.name ? h('span', { 'class': 'c' }, fx.name + (fx.round ? ' ' + fx.round : '') + ' · ') : null, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
       h('div', { 'class': 'mbody' }, wrap, h('div', { 'class': 'mside' }, statsBox, comm, ctrls)));
@@ -465,7 +480,7 @@ var UI = (function () {
       var c = S(50, 32); ctx.beginPath(); ctx.arc(c[0], c[1], 9 * u, 0, 7); ctx.stroke();
       ctx.fillStyle = '#fff'; rect(-2, 28.3, 0, 35.7, true); rect(100, 28.3, 102, 35.7, true);
     }
-    function figure(x, y, col, t, phase, moving, label, labCol, hurt) {
+    function figure(x, y, col, t, phase, moving, label, labCol, hurt, booked) {
       var p = S(x, y), hgt = u * 3.8, lw = Math.max(1.6, u * 0.38), sw = moving ? Math.sin(t / 90 + phase) * 0.5 : 0.1;
       ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], u * 1.3, u * 0.5, 0, 0, 7); ctx.fill();
       var hip = [p[0], p[1] - hgt * 0.45], neck = [p[0], p[1] - hgt * 0.82];
@@ -488,6 +503,7 @@ var UI = (function () {
         ctx.fillStyle = labCol; ctx.fillText(label, neck[0], ly);
       }
       if (hurt) { ctx.fillStyle = '#ff7777'; ctx.fillText('+', neck[0] + hgt * 0.35, neck[1]); }
+      if (booked) { ctx.fillStyle = '#ffee33'; ctx.fillRect(neck[0] + hgt * 0.32, neck[1] - hgt * 0.15, u * 1.1, u * 1.5); }
     }
     function teamColour(t, slot) { return slot === 'G' ? KIT[t.side].gk : KIT[t.side]; }
     function mrCol(t, id) {
@@ -502,7 +518,7 @@ var UI = (function () {
       lines = lines.filter(function (l) { return t - l.born < 1300; });
       lines.forEach(function (l) {
         var a = S(l.from.x, l.from.y), b = S(l.to.x, l.to.y), al = 1 - (t - l.born) / 1300;
-        ctx.strokeStyle = l.kind === 'pass' ? 'rgba(255,255,255,' + al + ')' : l.kind === 'dribble' ? 'rgba(119,255,238,' + al * 0.7 + ')' : l.kind === 'lost' ? 'rgba(255,119,119,' + al + ')' : 'rgba(255,255,119,' + al + ')';
+        ctx.strokeStyle = l.kind === 'pass' ? 'rgba(255,255,255,' + al + ')' : l.kind === 'dribble' ? 'rgba(119,255,238,' + al * 0.7 + ')' : l.kind === 'foul' ? 'rgba(255,170,51,' + al + ')' : l.kind === 'lost' ? 'rgba(255,119,119,' + al + ')' : 'rgba(255,255,119,' + al + ')';
         ctx.lineWidth = Math.max(1, u * (l.kind === 'pass' || l.kind === 'lost' || l.kind === 'dribble' ? 0.3 : 0.6));
         ctx.setLineDash(l.kind === 'pass' ? [u, u * 0.8] : l.kind === 'dribble' ? [u * 0.3, u * 0.6] : []);
         ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
@@ -513,7 +529,7 @@ var UI = (function () {
           var d = dp[id] || (dp[id] = { x: tp.x, y: tp.y }), k = Math.min(1, dt * 3.2);
           var moving = Math.abs(tp.x - d.x) + Math.abs(tp.y - d.y) > 0.4;
           d.x += (tp.x - d.x) * k; d.y += (tp.y - d.y) * k;
-          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, id, moving, tm.mr[id].toFixed(1), tm.user ? mrCol(tm, id) : 'rgba(255,255,255,.7)', !!tm.injured[id]);
+          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, id, moving, tm.mr[id].toFixed(1), tm.user ? mrCol(tm, id) : 'rgba(255,255,255,.7)', !!tm.injured[id], !!tm.yel[id]);
         });
       });
       // ball
@@ -525,6 +541,8 @@ var UI = (function () {
         ctx.font = Math.round(Math.min(W, Hh) / 5) + 'px VT323, monospace'; ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText(banner.text, W / 2 + 3, Hh / 2 + 3);
         ctx.fillStyle = banner.col; ctx.fillText(banner.text, W / 2, Hh / 2);
+        if (banner.card) { var cw = Math.min(W, Hh) / 9; ctx.fillStyle = '#141018'; ctx.fillRect(W / 2 - cw / 2 + 3, Hh / 2 - cw * 2.9 + 3, cw, cw * 1.4); ctx.fillStyle = banner.card; ctx.fillRect(W / 2 - cw / 2, Hh / 2 - cw * 2.9, cw, cw * 1.4); }
+        if (banner.sub) { ctx.font = Math.round(Math.min(W, Hh) / 11) + 'px VT323, monospace'; ctx.fillStyle = '#ffffff'; ctx.fillText(banner.sub, W / 2, Hh / 2 + Math.min(W, Hh) / 8); }
       }
       last = t;
     }
@@ -532,6 +550,7 @@ var UI = (function () {
       hs.textContent = m.score[0]; as.textContent = m.score[1]; clock.textContent = m.minute() + "'";
       subsBtn.textContent = 'SUBS (' + ut.subsLeft + ')';
       drawStats(statsBox, m.stats(), KIT);
+      statsBox.appendChild(h('div', { 'class': 'small c center' }, 'TAP FOR FULL STATS ►'));
       comm.innerHTML = '';
       m.log.slice(0, 2).forEach(function (l, i) { comm.appendChild(h('div', { 'class': (l.cls || '') + (i ? ' dim' : '') }, l.m + "' " + l.t)); });
     }
@@ -541,8 +560,14 @@ var UI = (function () {
       flight = { from: out.from, to: out.to, start: t, end: t + (out.kind === 'dribble' ? 650 : 450) / speed };
       var dur = 0;
       if ((out.kind === 'goal' || out.kind === 'shot') && CUTS() && out.shooter != null) {
-        dur = Math.max(1500, 3000 / Math.sqrt(speed));
-        cs = makeCut(out, t, dur); holdUntil = t + dur;
+        cs = makeCut(out, t); dur = cs.dur; holdUntil = t + dur;
+      }
+      if (out.kind === 'foul' && (out.card || out.pen)) {
+        var who = m.short(out.offender).toUpperCase();
+        banner = out.pen && !out.card ? { text: 'PENALTY!', col: '#ffff77', until: t + 1500 }
+          : { text: out.card === 'yellow' ? 'YELLOW CARD' : 'RED CARD', sub: who + (out.pen ? ' · PENALTY!' : ''), col: out.card === 'yellow' ? '#ffee33' : '#ff4444', card: out.card === 'yellow' ? '#ffee33' : '#ff3333', until: t + 1700 };
+        holdUntil = Math.max(holdUntil, banner.until);
+        if (out.card && out.card !== 'yellow') sound('whistle');
       }
       if (out.kind === 'goal') {
         banner = { text: 'GOAL!', col: '#ffff77', until: t + dur + 1600 }; holdUntil = t + dur + 1600;
@@ -550,6 +575,11 @@ var UI = (function () {
       }
       if (m.action === m.total / 2) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
       if (!cs) refresh();
+      if (m.userRed != null) {
+        var rid = m.userRed; m.userRed = null;
+        if (ut.subsLeft && ut.slots[ut.on.indexOf(rid)] == null && !ut.on.some(function (id, i) { return ut.slots[i] === 'G' && m.P(id).p === 'G'; }))
+          openPanel(null, m.P(rid).n + ' IS SENT OFF. YOU HAVE NO KEEPER - BRING ONE ON?');
+      }
       if (m.userInjury != null) {
         var id = m.userInjury; m.userInjury = null;
         if (ut.subsLeft && ut.on.indexOf(id) >= 0) openPanel(id, m.P(id).n + ' IS INJURED. CHOOSE A SUB.');
@@ -561,97 +591,20 @@ var UI = (function () {
       sound('goal');
     }
     // ---- shot cut-scene: a close-up of the attempt from behind the shooter ----
-    var cs = null;
-    function makeCut(out, t, dur) {
-      var att = m.teams[out.team], def = m.teams[1 - out.team], r = out.res, side = Math.random() < 0.5 ? -1 : 1;
-      var c = { out: out, start: t, end: t + dur, dur: dur, att: att, def: def, res: r, fired: false,
-        sx: (Math.random() - 0.5) * 0.5, crowd: [], min: m.log[0] ? m.log[0].m : m.minute() };
-      // where the ball ends up, in goal units (x: -1..1 between the posts, y: 0 ground .. 1 crossbar)
-      if (r === 'goal') { c.tx = side * (0.35 + Math.random() * 0.55); c.ty = Math.random() * 0.85 + 0.05; c.reach = 0.55 + Math.random() * 0.25; }
-      else if (r === 'saved') { c.tx = side * (0.15 + Math.random() * 0.7); c.ty = Math.random() * 0.8 + 0.1; c.reach = 1; }
-      else if (Math.random() < 0.4) { c.tx = (Math.random() - 0.5) * 1.4; c.ty = 1.25 + Math.random() * 0.4; c.reach = 0.4; c.over = true; }
-      else { c.tx = side * (1.15 + Math.random() * 0.35); c.ty = Math.random() * 0.7; c.reach = 0.6; }
-      for (var i = 0; i < 140; i++) c.crowd.push([Math.random(), Math.random(), ['#ffff77', '#ff7777', '#77ffee', '#ffffff', '#a0a0ff', '#77dd77'][i % 6]]);
+    var cs = null, cutting = false;
+    function makeCut(out, t) {
+      var c = CUT.make(out, m, KIT);
+      c.min = m.log[0] ? m.log[0].m : m.minute();
+      c.dur = CUT.dur(c) / Math.sqrt(speed); c.start = t; c.end = t + c.dur;
       return c;
     }
-    function stick(x, y, hgt, col, phase, rot, kick) {
-      ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
-      var lw = Math.max(2, hgt * 0.08), sw = Math.sin(phase) * 0.6;
-      ctx.fillStyle = 'rgba(0,0,0,.3)'; if (!rot) { ctx.beginPath(); ctx.ellipse(0, 0, hgt * 0.3, hgt * 0.08, 0, 0, 7); ctx.fill(); }
-      var legs = col.s || col.c; col = col.c || col;
-      ctx.strokeStyle = legs; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath();
-      var hip = -hgt * 0.45, neck = -hgt * 0.82;
-      ctx.moveTo(0, hip); ctx.lineTo(Math.sin(sw) * hgt * 0.35, 0);
-      ctx.moveTo(0, hip); ctx.lineTo(kick ? hgt * 0.42 : -Math.sin(sw) * hgt * 0.35, kick ? -hgt * 0.2 : 0);
-      ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath();
-      ctx.moveTo(0, hip); ctx.lineTo(0, neck);
-      ctx.moveTo(0, neck + hgt * 0.06); ctx.lineTo(-hgt * 0.3, neck + hgt * (rot ? -0.1 : 0.3));
-      ctx.moveTo(0, neck + hgt * 0.06); ctx.lineTo(hgt * 0.3, neck + hgt * (rot ? -0.1 : 0.3));
-      ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, neck - hgt * 0.13, hgt * 0.13, 0, 7); ctx.fill();
-      ctx.restore();
-    }
     function drawCut(t) {
-      var c = cs, f = Math.min(1, (t - c.start) / c.dur), fs = Math.round(Math.min(W, Hh) / 9);
-      var KICK = 0.32, ARRIVE = 0.55;
-      // stands and crowd
-      ctx.fillStyle = '#1b1440'; ctx.fillRect(0, 0, W, Hh);
-      var gw = Math.min(W * 0.7, Hh * 0.9), gh = gw * 0.34, gx = W / 2, gb = Hh * 0.42, gt = gb - gh;
-      c.crowd.forEach(function (d) { ctx.fillStyle = d[2]; ctx.fillRect(d[0] * W, d[1] * (gt - 6) + Math.sin(t / 120 + d[0] * 30) * (c.res === 'goal' && f > ARRIVE ? 3 : 0.6), 3, 3); });
-      // grass with stripes, getting wider towards the camera
-      ctx.fillStyle = '#438a37'; ctx.fillRect(0, gb - gh * 0.15, W, Hh);
-      for (var i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#4c9a3f' : '#438a37'; var y0 = gb + (Hh - gb) * Math.pow(i / 6, 1.6), y1 = gb + (Hh - gb) * Math.pow((i + 1) / 6, 1.6); ctx.fillRect(0, y0, W, y1 - y0); }
-      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, gb); ctx.lineTo(W, gb); ctx.stroke();                                    // goal line
-      ctx.beginPath(); ctx.moveTo(gx - gw * 0.95, gb); ctx.lineTo(gx - gw * 1.25, gb + (Hh - gb) * 0.32); ctx.lineTo(gx + gw * 1.25, gb + (Hh - gb) * 0.32); ctx.lineTo(gx + gw * 0.95, gb); ctx.stroke();
-      // ball position
-      var bx0 = gx + c.sx * W * 0.4 + W * 0.04, by0 = Hh * 0.86, br0 = Math.max(5, W * 0.022);
-      var tx = gx + c.tx * gw / 2, ty = gb - c.ty * gh, bx = bx0, by = by0, br = br0;
-      if (f > KICK) {
-        var k = Math.min(1, (f - KICK) / (ARRIVE - KICK)), e = 1 - Math.pow(1 - k, 2);
-        bx = bx0 + (tx - bx0) * e; by = by0 + (ty - by0) * e - Math.sin(Math.PI * k) * Hh * 0.08; br = br0 * (1 - 0.55 * e);
-        if (f > ARRIVE) {
-          var a = (f - ARRIVE) / (1 - ARRIVE);
-          if (c.res === 'saved') { bx = tx + (tx > gx ? 1 : -1) * a * gw * 0.5; by = ty + a * gh * 0.5 - Math.sin(Math.PI * Math.min(1, a * 1.4)) * gh * 0.4; br = br0 * 0.5; }
-          else if (c.res === 'goal') { bx = tx; by = Math.min(gb - 2, ty + a * a * gh * 0.9); br = br0 * 0.42; }
-          else { bx = tx + (tx - gx) * a * 0.3; by = ty - a * gh * 0.25; br = br0 * 0.4; }
-        }
-      }
-      var ballBehind = c.res === 'goal' && f > ARRIVE;
-      function net() {
-        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
-        var bulge = c.res === 'goal' && f > ARRIVE ? Math.max(0, 1 - (f - ARRIVE) * 2.5) : 0;
-        for (var i = 0; i <= 12; i++) { var xx = gx - gw / 2 + gw * i / 12, dx = bulge * 6 * Math.exp(-Math.pow((xx - tx) / 30, 2)); ctx.beginPath(); ctx.moveTo(xx, gt); ctx.lineTo(xx + dx, gb); ctx.stroke(); }
-        for (var j = 0; j <= 5; j++) { var yy = gt + gh * j / 5; ctx.beginPath(); ctx.moveTo(gx - gw / 2, yy); ctx.lineTo(gx + gw / 2, yy); ctx.stroke(); }
-      }
-      net();
-      if (ballBehind) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill(); }
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(3, gw * 0.025); ctx.beginPath();
-      ctx.moveTo(gx - gw / 2, gb); ctx.lineTo(gx - gw / 2, gt); ctx.lineTo(gx + gw / 2, gt); ctx.lineTo(gx + gw / 2, gb); ctx.stroke();
-      // keeper: sets himself, then dives towards the ball
-      var kh = gh * 0.82, kc = teamColour(c.def, 'G'), dive = f > KICK ? Math.min(1, (f - KICK) / (ARRIVE - KICK) * 1.15) : 0;
-      var dirX = (tx - gx) * c.reach, kx = gx + dirX * dive, ky = gb - Math.max(0, (gb - ty) - kh * 0.5) * c.reach * Math.sin(Math.PI * Math.min(1, dive) * 0.5);
-      var rot = dive * (tx > gx ? 1 : -1) * Math.min(1.35, Math.abs(c.tx) * 1.4) * (c.over ? 0.3 : 1);
-      stick(kx, ky, kh, kc, t / 80, rot, false);
-      // defender sliding in from the side
-      var dh = Hh * 0.2, dside = c.sx > 0 ? -1 : 1, slide = Math.min(1, f / (KICK + 0.08));
-      if (c.out.def != null) stick(bx0 + dside * (W * 0.48 - slide * W * 0.26), by0 - Hh * 0.03, dh, teamColour(c.def, 'D'), t / 70, slide > 0.8 ? dside * -1.2 : 0, false);
-      // shooter runs on to the ball and strikes it
-      var run = Math.min(1, f / KICK), sh = Hh * 0.24;
-      stick(bx0 - dside * (W * 0.06 + (1 - run) * W * 0.12), by0 + Hh * 0.04 + (1 - run) * Hh * 0.08, sh, teamColour(c.att, 'M'), t / 60, 0, f > KICK - 0.04 && f < KICK + 0.12);
-      if (!ballBehind) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill(); ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.stroke(); }
-      // text
-      ctx.textAlign = 'center'; ctx.font = Math.round(fs * 0.5) + 'px VT323, monospace';
- ctx.fillStyle = KIT[c.att.side].c === '#333333' ? '#ffffff' : KIT[c.att.side].c; ctx.fillText(c.min + "'  " + m.P(c.out.shooter).n.toUpperCase() + ' (' + c.att.club.name.toUpperCase() + ')', W / 2, fs * 0.6);
-      if (f > ARRIVE + 0.05) {
-        var txt = c.res === 'goal' ? 'GOAL!' : c.res === 'saved' ? 'SAVED BY ' + m.short(c.out.keeper).toUpperCase() + '!' : c.over ? 'OVER THE BAR!' : 'WIDE!';
-        ctx.font = (c.res === 'goal' ? fs * 1.3 : fs * 0.8) + 'px VT323, monospace';
-        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText(txt, W / 2 + 3, Hh * 0.62 + 3);
-        ctx.fillStyle = c.res === 'goal' ? '#ffff77' : c.res === 'saved' ? '#77ffee' : '#ff7777'; ctx.fillText(txt, W / 2, Hh * 0.62);
-      }
-      ctx.font = Math.round(fs * 0.42) + 'px VT323, monospace'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText('TAP TO SKIP', W / 2, Hh - fs * 0.3);
-      if (!c.shown && f > ARRIVE) { c.shown = true; refresh(); }
-      if (c.res === 'goal' && !c.fired && f > ARRIVE) { c.fired = true; goalFx(); }
+      var c = cs, f = Math.min(1, (t - c.start) / c.dur);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, Hh); ctx.clip();
+      var r = CUT.draw(ctx, W, Hh, c, t, f);
+      ctx.restore();
+      if (!c.shown && r.reveal) { c.shown = true; refresh(); }
+      if (!c.fired && r.goalNow) { c.fired = true; goalFx(); }
     }
     function endCut(t) {
       if (!cs) return;
@@ -668,6 +621,7 @@ var UI = (function () {
       }
       if (cs && t >= cs.end) endCut(t);
       if (cs) { drawCut(t); last = t; } else draw(t);
+      if (!!cs !== cutting) { cutting = !!cs; document.body.classList.toggle('cutting', cutting); }
       raf = requestAnimationFrame(loop);
     }
     function finish() {
@@ -677,6 +631,31 @@ var UI = (function () {
       ctrls.innerHTML = '';
       ctrls.appendChild(btn('CONTINUE ►', function () { replace('afterMatch', { res: m.result() }); }, 'go'));
       sound('whistle');
+    }
+
+    // ---- full stats board: every stat, all the events so far and both teams' match ratings ----
+    function openBoard() {
+      if (finished || cs) return;
+      paused = true; panel.innerHTML = ''; panel.style.display = 'flex';
+      panel.appendChild(h('div', { 'class': 'bar' }, h('h2', null, 'MATCH STATS'), h('span', { 'class': 'y' }, m.minute() + "'")));
+      panel.appendChild(h('div', { 'class': 'center' }, swatch(KIT[0]), ' ' + H.club.name + ' ', h('span', { 'class': 'w' }, m.score[0] + ' - ' + m.score[1]), ' ' + A.club.name + ' ', swatch(KIT[1])));
+      var sb = h('div', { 'class': 'mstats full' }); drawStats(sb, m.stats(), KIT); panel.appendChild(sb);
+      panel.appendChild(h('div', { 'class': 'c small' }, 'EVENTS'));
+      panel.appendChild(eventList(m.ev, H.club, A.club));
+      panel.appendChild(h('div', { 'class': 'c small' }, 'MATCH RATINGS'));
+      var cols = h('div', { 'class': 'split' });
+      [H, A].forEach(function (tm) {
+        var l = h('div', { 'class': 'list small' }, h('div', { 'class': 'w' }, swatch(KIT[tm.side]), ' ' + tm.club.name));
+        Object.keys(tm.mr).map(Number).sort(function (a, b) { return tm.mr[b] - tm.mr[a]; }).forEach(function (id) {
+          var p = m.P(id), on = tm.on.indexOf(id) >= 0;
+          l.appendChild(h('div', { 'class': 'item' + (on ? '' : ' dim') }, h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n,
+            tm.yel[id] ? h('span', { 'class': 'ycard' }) : null, tm.sentOff[id] ? h('span', { 'class': 'rcard' }) : null, !on && !tm.sentOff[id] ? h('span', { 'class': 'dim' }, ' (OFF)') : null),
+            h('span', { 'class': 'num ' + mrCls(tm.mr[id]) }, tm.mr[id].toFixed(1))));
+        });
+        cols.appendChild(l);
+      });
+      panel.appendChild(cols);
+      panel.appendChild(h('div', { 'class': 'row-btns' }, btn('RESUME ►', function () { panel.style.display = 'none'; paused = false; last = performance.now(); }, 'go')));
     }
 
     // ---- subs panel ----
