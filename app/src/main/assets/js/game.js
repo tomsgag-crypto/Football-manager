@@ -146,13 +146,24 @@ var G = (function () {
     av.forEach(function (p) { if (xi.length < 11 && !used[p.id]) { xi.push(p.id); used[p.id] = 1; } });
     return xi;
   }
-  // The user's chosen XI, with injured players swapped out automatically
+  function slotList(f) {
+    var need = FORMATIONS[f] || FORMATIONS['4-4-2'], slots = [];
+    ['G', 'D', 'M', 'F'].forEach(function (s, i) { for (var k = 0; k < need[i]; k++) slots.push(s); });
+    return slots;
+  }
+  // The user's chosen XI in slot order; injured or departed players are replaced in their slot
   function lineup(c) {
-    if (!c.xi) return autoXI(c);
-    var ok = c.xi.filter(function (id) { var p = S.players[id]; return p && p.c === c.id && p.inj <= 0; });
-    if (ok.length === 11) return ok;
-    var fill = autoXI(c).filter(function (id) { return ok.indexOf(id) < 0; });
-    return ok.concat(fill).slice(0, 11);
+    if (!c.xi || c.xi.length !== 11) return autoXI(c);
+    var slots = slotList(c.formation), used = {};
+    var out = c.xi.map(function (id) { var p = S.players[id]; return p && p.c === c.id && p.inj <= 0 ? id : null; });
+    out.forEach(function (id) { if (id != null) used[id] = 1; });
+    var av = available(c).sort(function (a, b) { return b.r - a.r; });
+    return out.map(function (id, i) {
+      if (id != null) return id;
+      var p = av.filter(function (q) { return !used[q.id] && q.p === slots[i]; })[0] || av.filter(function (q) { return !used[q.id]; })[0];
+      if (!p) return null;
+      used[p.id] = 1; return p.id;
+    }).filter(function (id) { return id != null; });
   }
   // Players out of position play worse; strength is the average effective rating
   function eff(p, slot) { return p.p === slot ? p.r : (p.p === 'G' || slot === 'G') ? p.r * 0.4 : p.r * 0.85; }
@@ -318,7 +329,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS,
     newGame: newGame, value: value, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength, simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
+    lineup: lineup, autoXI: autoXI, slotList: slotList, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength, simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
     chooseClub: function (id) { S.user = id; news('Welcome to ' + S.clubs[id].name + ', boss. The board have given you ' + money(S.clubs[id].budget) + ' to spend.'); }
   };

@@ -22,7 +22,7 @@ function LiveMatch(hId, aId, userId) {
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
       subsLeft: 3, played: {}, start: {}, injured: {}, pos: {}, user: cid === userId };
     xi.forEach(function (id) { t.played[id] = 1; t.start[id] = 0; });
-    self.assign(t);
+    self.assign(t, !!c.xi && xi.length === 11);
     return t;
   });
   this.ball = { team: 0, carrier: this.centrePlayer(this.teams[0]), x: 50, y: 32 };
@@ -35,11 +35,10 @@ LiveMatch.prototype = {
   minute: function () { return Math.min(90, Math.floor(this.action * 90 / this.total) + 1); },
 
   // Put the players on the pitch into formation slots (GK, defenders, midfielders, forwards)
-  assign: function (t) {
-    var need = G.FORMATIONS[t.formation], self = this, order = ['G', 'D', 'M', 'F'], left = t.on.slice(), slots = [], out = [];
-    order.forEach(function (s, i) { for (var k = 0; k < need[i]; k++) slots.push(s); });
-    // first pass: natural positions, best first
-    slots.forEach(function (s, i) {
+  assign: function (t, keepOrder) {
+    var self = this, left = t.on.slice(), slots = G.slotList(t.formation), out = [];
+    if (keepOrder) { out = t.on.slice(); left = []; }       // the manager's own arrangement
+    else slots.forEach(function (s, i) {                       // natural positions, best first
       var best = left.filter(function (id) { return self.P(id).p === s; }).sort(function (a, b) { return self.P(b).r - self.P(a).r; })[0];
       if (best != null) { out[i] = best; left.splice(left.indexOf(best), 1); }
     });

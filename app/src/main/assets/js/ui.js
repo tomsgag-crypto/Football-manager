@@ -157,12 +157,106 @@ var UI = (function () {
       btn('FINANCES', function () { go('finances'); }),
       btn('NEWS', function () { go('news'); }),
       btn('SAVE', function () { go('save'); }),
-      btn('TACTICS', null, 'alt', true),
+      btn('TACTICS', function () { go('tactics'); }),
       btn('TRANSFERS', null, 'alt', true),
       btn('STADIUM', null, 'alt', true),
       btn('QUIT', function () { autosave(); reset('title'); }, 'alt'));
     main.appendChild(left); main.appendChild(h('div', { 'class': 'list', style: 'gap:8px' }, menu, h('div', { 'class': 'small dim center' }, 'GREYED OUT = COMING SOON')));
     add(main);
+  };
+
+  // ---------- tactics board: drag (or tap) players into position ----------
+  SCREENS.tactics = function () {
+    var c = G.userClub();
+    if (!c.xi || c.xi.length !== 11) c.xi = G.lineup(c).slice();
+    var sel = null, drag = null;
+    var board = h('div', { 'class': 'board' }), side = h('div', { 'class': 'list reserves' });
+    var info = h('div', { 'class': 'small c' });
+    var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, h('div', { 'class': 'c small' }, 'RESERVES'), side));
+    var chips = h('div', { 'class': 'chips' });
+    add(topbar('TACTICS'), chips, info,
+      area,
+      h('div', { 'class': 'row-btns' }, btn('PICK BEST XI', function () { c.xi = null; c.xi = G.autoXI(c).slice(); c.xi = fitToSlots(c.xi); autosave(); draw(); }, 'alt'),
+        btn('DONE', back, 'go')));
+    // keep the same players but put each in the best slot for the new shape
+    function fitToSlots(ids) {
+      var slots = G.slotList(c.formation), left = ids.slice(), out = [];
+      slots.forEach(function (s, i) {
+        var b = left.filter(function (id) { return plr(id).p === s; }).sort(function (a, b2) { return plr(b2).r - plr(a).r; })[0];
+        if (b != null) { out[i] = b; left.splice(left.indexOf(b), 1); }
+      });
+      slots.forEach(function (s, i) { if (out[i] == null) out[i] = left.shift(); });
+      return out;
+    }
+    function swap(a, b) {
+      if (a === b) return;
+      var ia = c.xi.indexOf(a), ib = c.xi.indexOf(b);
+      if (ia < 0 && ib < 0) return;
+      var pa = plr(a), pb = plr(b);
+      if ((ia < 0 && pa.inj > 0) || (ib < 0 && pb.inj > 0)) { info.textContent = 'INJURED PLAYERS CAN\'T BE PICKED.'; info.className = 'small r'; return; }
+      if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
+      else if (ia >= 0) c.xi[ia] = b; else c.xi[ib] = a;
+      autosave();
+    }
+    function tap(id) {
+      if (sel == null) { sel = id; draw(); return; }
+      if (sel === id) { sel = null; draw(); return; }
+      swap(sel, id); sel = null; draw();
+    }
+    function draw() {
+      chips.innerHTML = '';
+      Object.keys(G.FORMATIONS).forEach(function (f) {
+        chips.appendChild(btn(f, function () { c.formation = f; c.xi = fitToSlots(c.xi); autosave(); draw(); }, f === c.formation ? 'on' : 'alt'));
+      });
+      var slots = G.slotList(c.formation), lineX = { G: 9, D: 28, M: 51, F: 75 }, cnt = {}, idx = {};
+      slots.forEach(function (s) { cnt[s] = (cnt[s] || 0) + 1; });
+      board.innerHTML = '';
+      board.appendChild(h('div', { 'class': 'bline half' })); board.appendChild(h('div', { 'class': 'bline box' }));
+      var tot = 0;
+      c.xi.forEach(function (id, i) {
+        var s = slots[i], p = plr(id); idx[s] = (idx[s] || 0) + 1;
+        var along = lineX[s] + (s === 'M' && cnt.M >= 4 && (idx.M === 1 || idx.M === cnt.M) ? 5 : 0), across = 100 * idx[s] / (cnt[s] + 1);
+        var r = Math.round(G.eff(p, s)); tot += r;
+        board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (p.p !== s ? ' off' : ''), 'data-pid': id,
+            style: '--along:' + along + '%;--across:' + across + '%' },
+          h('span', { 'class': 'pos' + s }, s), h('span', { 'class': 'tn' }, surname(p.n) || p.n), h('b', null, r)));
+      });
+      info.className = 'small c';
+      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION.';
+      side.innerHTML = '';
+      c.squad.filter(function (id) { return c.xi.indexOf(id) < 0; }).map(plr)
+        .sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; })
+        .forEach(function (p) {
+          side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
+            h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'grow' }, p.n),
+            p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : null, h('span', { 'class': 'num w' }, p.r)));
+        });
+    }
+    // dragging with a finger: a ghost follows, drop it on another player
+    function pidAt(x, y) { var e = document.elementFromPoint(x, y); while (e && !(e.dataset && e.dataset.pid)) e = e.parentElement; return e ? +e.dataset.pid : null; }
+    area.addEventListener('pointerdown', function (e) {
+      var id = pidAt(e.clientX, e.clientY); if (id == null) return;
+      drag = { id: id, x: e.clientX, y: e.clientY, moved: false, ghost: null };
+    });
+    area.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) {
+        drag.moved = true;
+        drag.ghost = h('div', { 'class': 'ghost' }, plr(drag.id).n); document.body.appendChild(drag.ghost);
+      }
+      if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; e.preventDefault(); }
+    });
+    function end(e) {
+      if (!drag) return;
+      var d = drag; drag = null;
+      if (d.ghost) d.ghost.remove();
+      if (!d.moved) { tap(d.id); return; }
+      var target = pidAt(e.clientX, e.clientY);
+      if (target != null && target !== d.id) { swap(d.id, target); sel = null; draw(); }
+    }
+    area.addEventListener('pointerup', end);
+    area.addEventListener('pointercancel', function () { if (drag && drag.ghost) drag.ghost.remove(); drag = null; });
+    draw();
   };
 
   // ---------- match: stick figures on a pitch ----------
