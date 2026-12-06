@@ -10,6 +10,8 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,6 +23,7 @@ import android.webkit.WebViewClient;
  */
 public class MainActivity extends Activity {
 
+    private static final String HOST = WebViewAssetLoader.DEFAULT_DOMAIN;
     private WebView web;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -41,17 +44,25 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setTextZoom(100);                // layout stays the same whatever the phone's font size
         web.addJavascriptInterface(new Bridge(), "Android");
+        // Serve the game from a proper https address inside the app, so saved games are stored reliably
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return loader.shouldInterceptRequest(r.getUrl());
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if ("file".equals(u.getScheme())) return false;
+                if (HOST.equals(u.getHost())) return false;
                 startActivity(new Intent(Intent.ACTION_VIEW, u));   // links (e.g. the update download) open in the browser
                 return true;
             }
         });
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl("file:///android_asset/index.html");
+        else web.loadUrl("https://" + HOST + "/assets/index.html");
         setContentView(web);
     }
 

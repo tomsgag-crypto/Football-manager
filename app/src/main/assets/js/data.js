@@ -1,0 +1,50 @@
+// Leagues and clubs. The number after each club is its strength (roughly the average rating of its first team).
+// Club line-ups are the 2025/26 divisions; edit here to move clubs between leagues.
+var LEAGUE_DATA = [
+  { id: 'ENG1', name: 'PREMIER LEAGUE', country: 'ENGLAND', tier: 1, nat: 'en', clubs:
+    'Arsenal:86,Liverpool:86,Manchester City:86,Chelsea:83,Newcastle United:80,Aston Villa:80,Manchester United:79,Tottenham Hotspur:79,' +
+    'Brighton:77,Crystal Palace:77,Nottingham Forest:76,Bournemouth:76,Brentford:75,Fulham:75,Everton:74,West Ham United:74,' +
+    'Wolves:72,Leeds United:72,Sunderland:71,Burnley:70' },
+  { id: 'ENG2', name: 'CHAMPIONSHIP', country: 'ENGLAND', tier: 2, nat: 'en', clubs:
+    'Southampton:68,Leicester City:67,Ipswich Town:67,Sheffield United:65,Middlesbrough:65,Coventry City:65,Norwich City:64,West Brom:64,' +
+    'Watford:63,Bristol City:63,Wrexham:63,Birmingham City:63,Hull City:62,Stoke City:62,Swansea City:62,Millwall:62,' +
+    'Blackburn Rovers:62,Derby County:61,Preston North End:61,QPR:61,Portsmouth:60,Charlton Athletic:60,Oxford United:59,Sheffield Wednesday:58' },
+  { id: 'ENG3', name: 'LEAGUE ONE', country: 'ENGLAND', tier: 3, nat: 'en', clubs:
+    'Cardiff City:58,Luton Town:58,Huddersfield Town:57,Bolton Wanderers:57,Stockport County:56,Wigan Athletic:55,Plymouth Argyle:55,Wycombe Wanderers:55,' +
+    'Reading:54,Barnsley:54,Lincoln City:54,Blackpool:53,Bradford City:53,Leyton Orient:53,Peterborough United:52,Rotherham United:52,' +
+    'Mansfield Town:52,Stevenage:52,Doncaster Rovers:52,Exeter City:51,Port Vale:51,AFC Wimbledon:51,Burton Albion:50,Northampton Town:50' },
+  { id: 'ENG4', name: 'LEAGUE TWO', country: 'ENGLAND', tier: 4, nat: 'en', clubs:
+    'MK Dons:50,Notts County:49,Chesterfield:48,Walsall:48,Salford City:48,Swindon Town:47,Grimsby Town:47,Gillingham:47,' +
+    'Cambridge United:46,Crewe Alexandra:46,Bristol Rovers:46,Bromley:45,Colchester United:45,Fleetwood Town:45,Shrewsbury Town:45,Oldham Athletic:45,' +
+    'Barnet:44,Tranmere Rovers:44,Crawley Town:44,Cheltenham Town:43,Barrow:43,Newport County:42,Harrogate Town:42,Accrington Stanley:42' },
+  { id: 'ESP1', name: 'LA LIGA', country: 'SPAIN', tier: 1, nat: 'es', clubs:
+    'Real Madrid:87,Barcelona:87,Atlético Madrid:83,Athletic Club:79,Villarreal:79,Real Betis:77,Real Sociedad:76,Valencia:74,' +
+    'Celta Vigo:74,Sevilla:74,Girona:73,Osasuna:73,Rayo Vallecano:73,Mallorca:72,Getafe:72,Espanyol:72,Alavés:71,Elche:69,Levante:69,Real Oviedo:68' },
+  { id: 'ITA1', name: 'SERIE A', country: 'ITALY', tier: 1, nat: 'it', clubs:
+    'Inter:85,Napoli:84,Juventus:82,Milan:82,Atalanta:80,Roma:80,Lazio:77,Fiorentina:77,Bologna:77,Como:76,' +
+    'Torino:73,Udinese:72,Genoa:71,Sassuolo:71,Parma:70,Cagliari:70,Lecce:69,Hellas Verona:69,Cremonese:68,Pisa:68' },
+  { id: 'GER1', name: 'BUNDESLIGA', country: 'GERMANY', tier: 1, nat: 'de', clubs:
+    'Bayern Munich:87,Borussia Dortmund:82,Bayer Leverkusen:81,RB Leipzig:80,Eintracht Frankfurt:79,Stuttgart:78,Freiburg:76,Hoffenheim:75,' +
+    "Borussia M'gladbach:74,Wolfsburg:74,Mainz:73,Werder Bremen:73,Union Berlin:72,Augsburg:72,Köln:71,Hamburg:71,St. Pauli:70,Heidenheim:69" },
+  { id: 'FRA1', name: 'LIGUE 1', country: 'FRANCE', tier: 1, nat: 'fr', clubs:
+    'Paris Saint-Germain:87,Marseille:80,Monaco:80,Lille:78,Lyon:78,Nice:76,Lens:76,Rennes:76,Strasbourg:75,' +
+    'Brest:73,Toulouse:72,Nantes:71,Paris FC:70,Auxerre:70,Angers:69,Le Havre:69,Lorient:69,Metz:68' }
+];
+
+// English promotion and relegation: how many clubs swap between each pair of divisions
+var ENG_SWAPS = [ ['ENG1', 'ENG2', 3], ['ENG2', 'ENG3', 3], ['ENG3', 'ENG4', 4] ];
+
+var NAMES = {
+  en: { f: 'Jack,Harry,Charlie,George,Oliver,James,Tom,Sam,Ben,Joe,Dan,Luke,Josh,Ryan,Callum,Lewis,Jordan,Kyle,Jamie,Liam,Connor,Mason,Reece,Alfie,Billy,Archie,Kieran,Nathan,Max,Ollie,Danny,Lee,Scott,Ashley,Mark,Jake,Tyler,Leon,Dean,Marcus',
+        l: 'Smith,Jones,Taylor,Brown,Williams,Wilson,Johnson,Davies,Robinson,Wright,Thompson,Evans,Walker,White,Roberts,Green,Hall,Wood,Jackson,Clarke,Hughes,Edwards,Turner,Hill,Moore,Cooper,Ward,Morris,King,Watson,Harrison,Morgan,Baker,Shaw,Bell,Barnes,Kelly,Cole,Hart,Mills,Lowe,Fletcher,Webb,Pearce,Butler,Dixon,Holmes,Kane,Bennett,Carter' },
+  es: { f: 'Pablo,Sergio,Alejandro,Javier,Dani,Carlos,Álvaro,Iker,Raúl,Marcos,Diego,Adrián,Rubén,Hugo,Mario,Jorge,Óscar,Nacho,Pedro,Gonzalo,Unai,Mikel,Borja,Fran,Isco',
+        l: 'García,Fernández,González,Rodríguez,López,Martínez,Sánchez,Pérez,Gómez,Martín,Jiménez,Ruiz,Hernández,Díaz,Moreno,Álvarez,Muñoz,Romero,Navarro,Torres,Domínguez,Vázquez,Ramos,Gil,Serrano,Molina,Ortega,Castro,Rubio,Iglesias' },
+  it: { f: 'Marco,Luca,Andrea,Matteo,Lorenzo,Alessandro,Davide,Federico,Simone,Francesco,Riccardo,Giorgio,Stefano,Nicolò,Gianluca,Fabio,Paolo,Daniele,Antonio,Ciro,Manuel,Emanuele,Filippo,Mattia,Tommaso',
+        l: 'Rossi,Russo,Ferrari,Esposito,Bianchi,Romano,Colombo,Ricci,Marino,Greco,Bruno,Gallo,Conti,De Luca,Mancini,Costa,Giordano,Rizzo,Lombardi,Moretti,Barbieri,Fontana,Santoro,Mariani,Rinaldi,Caruso,Ferri,Galli,Leone,Serra' },
+  de: { f: 'Lukas,Leon,Felix,Jonas,Max,Paul,Niklas,Tim,Jan,Florian,Kai,Julian,Marco,Timo,Leroy,Thomas,Mats,Benedikt,Robin,Kevin,Joshua,Nico,Maximilian,Lennart,Tobias',
+        l: 'Müller,Schmidt,Schneider,Fischer,Weber,Meyer,Wagner,Becker,Schulz,Hoffmann,Koch,Richter,Klein,Wolf,Schröder,Neumann,Schwarz,Braun,Zimmermann,Krüger,Hartmann,Lange,Werner,Krause,Lehmann,Köhler,Maier,Fuchs,Brandt,Vogel' },
+  fr: { f: 'Hugo,Lucas,Théo,Antoine,Kylian,Ousmane,Jules,Benjamin,Raphaël,Adrien,Mathis,Lucas,Kingsley,Aurélien,Eduardo,Randal,Marcus,Warren,Youssouf,Maxence,Corentin,Clément,Rayan,Bradley,Dayot',
+        l: 'Martin,Bernard,Dubois,Thomas,Robert,Richard,Petit,Durand,Leroy,Moreau,Simon,Laurent,Lefebvre,Michel,Garcia,David,Bertrand,Roux,Vincent,Fournier,Morel,Girard,André,Mercier,Dupont,Lambert,Bonnet,François,Martinez,Diallo' },
+  xx: { f: 'João,Bruno,Rafael,Gabriel,Thiago,Mohamed,Ibrahim,Moussa,Viktor,Andrej,Luka,Mateo,Enzo,Julián,Takumi,Kenji,Christian,Rasmus,Dominik,Piotr,Yassine,Sadio,Emil,Joel,Lars,Stefan,Nikola,Kwame,Oscar,Felipe',
+        l: 'Silva,Santos,Costa,Pereira,Oliveira,Souza,Traoré,Diallo,Mendy,Koné,Novak,Kovač,Petrović,Jovanović,Horvat,Acosta,Benítez,Sosa,Tanaka,Suzuki,Nakamura,Larsen,Nielsen,Hansen,Berg,Lund,Nowak,Wiśniewski,Mensah,Boateng' }
+};

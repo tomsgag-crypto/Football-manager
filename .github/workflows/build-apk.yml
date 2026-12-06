@@ -30,7 +30,8 @@ jobs:
         env:
           KEY: ${{ secrets.APK_KEYSTORE }}
         run: |
-          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/apps.keystore" && echo "APK_KEYSTORE_FILE=$RUNNER_TEMP/apps.keystore" >> "$GITHUB_ENV" && echo "fixed key in use"; else echo "::warning::No APK_KEYSTORE secret: using a throwaway key, so this build won't install over the previous one"; fi
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/apps.keystore" && echo "APK_KEYSTORE_FILE=$RUNNER_TEMP/apps.keystore" >> "$GITHUB_ENV" && echo "secret key in use"
+          else echo "APK_KEYSTORE_FILE=$GITHUB_WORKSPACE/signing/football-manager.keystore" >> "$GITHUB_ENV" && echo "repo key in use"; fi
 
       - name: Build the APK (version number goes up by one every build)
         env:
