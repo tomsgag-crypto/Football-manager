@@ -149,6 +149,8 @@ var UI = (function () {
           h('h2', { 'class': 'w' }, (home ? 'V ' : '@ ') + opp.name + (home ? ' (H)' : ' (A)')),
           h('div', { 'class': 'small' }, opp.league !== c.league ? G.S.leagues[opp.league].name + ' · ' : '',
             (ot.p ? ord(G.sortedTable(G.S.leagues[opp.league]).indexOf(opp.id) + 1) : 'UNRANKED') + ' · ' + stars(opp.str) + ' · FORM ' + (ot.form || '-'))));
+        var ap = G.assistantPick(c), mine = Math.round(G.strength(c, G.lineup(c)));
+        if (ap.rating > mine) left.appendChild(h('div', { 'class': 'box small', onclick: function () { go('tactics'); } }, h('span', { 'class': 'c' }, 'ASSISTANT: '), 'I\'VE GOT A STRONGER TEAM FOR THIS ONE (' + ap.formation + ', RATING ' + ap.rating + ' V ' + mine + '). TAP TO SEE IT.'));
         left.appendChild(h('div', { 'class': 'row-btns' }, btn('TEAM', function () { go('tactics'); }, 'alt'),
           btn('PLAY MATCH ►', function () { go('match', { h: fx.f.h, a: fx.f.a, comp: fx.comp, name: fx.name, round: fx.round }); }, 'go')));
       } else {
@@ -234,10 +236,10 @@ var UI = (function () {
     var info = h('div', { 'class': 'small c' });
     var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, h('div', { 'class': 'c small' }, 'RESERVES'), side));
     var chips = h('div', { 'class': 'chips' });
-    add(topbar('TACTICS'), chips, info,
+    var asst = h('div', { 'class': 'box asst' });
+    add(topbar('TACTICS'), asst, chips, info,
       area,
-      h('div', { 'class': 'row-btns' }, btn('PICK BEST XI', function () { c.xi = null; c.xi = G.autoXI(c).slice(); c.xi = fitToSlots(c.xi); autosave(); draw(); }, 'alt'),
-        btn('DONE', back, 'go')));
+      h('div', { 'class': 'row-btns' }, btn('DONE', back, 'go')));
     // keep the same players but put each in the best slot for the new shape
     function fitToSlots(ids) {
       var slots = G.slotList(c.formation), left = ids.slice(), out = [];
@@ -264,6 +266,12 @@ var UI = (function () {
       swap(sel, id); sel = null; draw();
     }
     function draw() {
+      var ap = G.assistantPick(c), cur = Math.round(G.strength(c, c.xi));
+      asst.innerHTML = '';
+      asst.appendChild(h('div', { 'class': 'c' }, 'YOUR ASSISTANT MANAGER SAYS:'));
+      ap.notes.forEach(function (n) { asst.appendChild(h('div', { 'class': 'small' }, '» ' + n)); });
+      asst.appendChild(h('div', { 'class': 'bar small' }, h('span', null, 'HIS TEAM: ', h('span', { 'class': 'y' }, ap.formation + ' · RATING ' + ap.rating)), h('span', null, 'YOURS: ', h('span', { 'class': 'w' }, c.formation + ' · RATING ' + cur))));
+      asst.appendChild(btn(ap.rating > cur ? 'USE HIS TEAM' : 'YOUR TEAM IS AS GOOD AS HIS', function () { c.formation = ap.formation; c.xi = ap.xi.slice(); autosave(); draw(); }, ap.rating > cur ? 'go' : 'alt', ap.rating <= cur && c.formation === ap.formation));
       chips.innerHTML = '';
       Object.keys(G.FORMATIONS).forEach(function (f) {
         chips.appendChild(btn(f, function () { c.formation = f; c.xi = fitToSlots(c.xi); autosave(); draw(); }, f === c.formation ? 'on' : 'alt'));
@@ -611,7 +619,11 @@ var UI = (function () {
         row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
         row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
         row('APPEARANCES', p.ap), row('GOALS', p.g),
-        row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')), msg);
+        row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')),
+      h('div', { 'class': 'box skills' }, h('div', { 'class': 'c small' }, 'SKILLS'), G.SKILLS.map(function (k) {
+        var v = G.skill(p, k[0]);
+        return h('div', { 'class': 'sk' }, h('span', null, k[1]), h('div', { 'class': 'skbar' }, h('div', { style: 'width:' + v + '%;background:' + (v >= 75 ? 'var(--green)' : v >= 50 ? 'var(--yellow)' : 'var(--red)') })), h('b', null, v));
+      })), msg);
     if (mine && G.yearsLeft(p) <= 2) {
       add(h('div', { 'class': 'c small' }, G.yearsLeft(p) <= 1 ? 'HIS CONTRACT ENDS THIS SEASON. RENEW IT OR HE LEAVES FOR FREE IN THE SUMMER.' : 'RENEW HIS CONTRACT:'),
         h('div', { 'class': 'row-btns' }, [1, 2, 3].map(function (y) {

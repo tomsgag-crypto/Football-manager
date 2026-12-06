@@ -140,3 +140,8 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
 }
 .meter { height: 18px; border: 2px solid var(--text); margin: 8px 0; } .meter > div { height: 100%; }
 .item .small.dim { font-size: .75em; }
+.skills { display: flex; flex-direction: column; gap: 4px; }
+.sk { display: grid; grid-template-columns: 8.5em 1fr 2em; align-items: center; gap: 8px; }
+.sk b { font-weight: normal; color: var(--white); text-align: right; }
+.skbar { height: 12px; background: var(--dark); } .skbar > div { height: 100%; }
+.asst { border-color: var(--cyan); display: flex; flex-direction: column; gap: 4px; }

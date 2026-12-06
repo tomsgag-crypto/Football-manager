@@ -63,6 +63,17 @@ LiveMatch.prototype = {
     if (t.injured[id]) r *= 0.5;
     return Math.round(r);
   },
+  // A player's skill right now (tiredness and injury included)
+  sk: function (t, id, k) {
+    var p = this.P(id), base = G.eff(p, t.slots[t.on.indexOf(id)] || p.p);
+    return G.skill(p, k) * (base > 0 ? this.rating(t, id) / base : 1);
+  },
+  // How much better or worse a skill is than the player's own rating (so skills shape the style, rating sets the level)
+  edge: function (t, id, k) { return this.sk(t, id, k) - this.rating(t, id); },
+  teamEdge: function (t, k, outfield) {
+    var self = this, ids = t.on.filter(function (id, i) { return !outfield || t.slots[i] !== 'G'; });
+    return ids.reduce(function (a, id) { return a + self.edge(t, id, k); }, 0) / ids.length;
+  },
   strength: function (t) {
     var self = this;
     return t.on.reduce(function (s, id) { return s + self.rating(t, id); }, 0) / 11;
@@ -98,9 +109,13 @@ LiveMatch.prototype = {
     var sA = this.strength(att) + (att.side ? 0 : K.home), sD = this.strength(def) + (def.side ? 0 : K.home), prog = this.progress(att, b.x), carrier = b.carrier;
     var from = { x: b.x, y: b.y }, m = this.minute();
 
-    if (prog > 0.68 && Math.random() < K.shot + (prog - 0.68) * 1.6) {
-      // Shot
-      var pGoal = Math.max(0.05, Math.min(0.45, K.goal * Math.exp((sA - sD) / K.gs) * (0.6 + prog * 0.5)));
+    var paceBoost = (G.skill(this.P(carrier), 'pc') - this.P(carrier).r) / 300;
+    if (prog > 0.68 && Math.random() < K.shot + paceBoost + (prog - 0.68) * 1.6) {
+      // Shot: shooting v goalkeeping, and the attack v the defence
+      var keeper = def.on[def.slots.indexOf('G')] || def.on[0];
+      var duel = (this.edge(att, carrier, 'sh') - this.edge(def, keeper, 'gk') + 2) / 25;
+      var unit = (this.teamEdge(att, 'at') - this.teamEdge(def, 'df') + 3) / 30;
+      var pGoal = Math.max(0.04, Math.min(0.5, K.goal * Math.exp((sA - sD) / K.gs + duel + unit) * (0.6 + prog * 0.5)));
       var goalX = att.side ? 0 : 100, gy = 32 + (Math.random() - 0.5) * 6;
       if (Math.random() < pGoal) {
         this.score[att.side]++;
@@ -123,7 +138,9 @@ LiveMatch.prototype = {
         return Math.max(0.05, 1 + fwd / 12) * (d > 45 ? 0.2 : 1) * (d < 6 ? 0.3 : 1);
       });
       var to = cands[pickW(w)], tp = att.pos[to], dist = Math.hypot(tp.x - b.x, tp.y - b.y);
-      var pInt = Math.min(0.6, K.int * Math.exp((sD - sA) / K.is) * (0.7 + dist / 40));
+      // passing v tackling
+      var pk = (this.teamEdge(def, 'tk', true) - this.edge(att, carrier, 'pa') + 3.5) / 30;
+      var pInt = Math.min(0.6, K.int * Math.exp((sD - sA) / K.is + pk) * (0.7 + dist / 40));
       if (Math.random() < pInt) {
         // Intercepted: nearest defender to the middle of the pass wins it
         var mx = (b.x + tp.x) / 2, my = (b.y + tp.y) / 2, best = null, bd = 1e9;

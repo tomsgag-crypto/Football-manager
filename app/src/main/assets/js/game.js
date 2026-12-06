@@ -32,6 +32,22 @@ var G = (function () {
   }
   function ticketPrice(league) { return { 1: 45, 2: 30, 3: 24, 4: 20 }[league.tier] || 40; }
 
+  // ---------- skills ----------
+  // Each player has seven skills stored as offsets from his overall rating, so they rise and fall with it
+  var SKILLS = [['pa', 'PASSING'], ['pc', 'PACE'], ['sh', 'SHOOTING'], ['tk', 'TACKLING'], ['gk', 'GOALKEEPING'], ['at', 'ATTACKING'], ['df', 'DEFENDING']];
+  var PROFILE = {
+    G: { pa: -15, pc: -20, sh: -35, tk: -25, gk: 6, at: -35, df: -5 },
+    D: { pa: -3, pc: 0, sh: -18, tk: 6, gk: -45, at: -12, df: 7 },
+    M: { pa: 6, pc: 0, sh: -4, tk: -2, gk: -45, at: 2, df: -2 },
+    F: { pa: -3, pc: 4, sh: 7, tk: -18, gk: -45, at: 7, df: -20 }
+  };
+  function makeSkills(pos) {
+    var o = {}, pr = PROFILE[pos];
+    SKILLS.forEach(function (k) { o[k[0]] = Math.round(pr[k[0]] + gauss() * 4); });
+    return o;
+  }
+  function skill(p, k) { if (!p.at) p.at = makeSkills(p.p); return clamp(p.r + p.at[k], 1, 99); }
+
   // ---------- creating the world ----------
   // Made-up names; re-rolled if they match a well-known real footballer
   var REAL = ('Sergio Ramos,Harry Kane,Thomas Müller,Mario Gómez,Joe Hart,Kyle Walker,Ben White,Ashley Cole,Joe Cole,Luke Shaw,Ben Davies,' +
@@ -52,10 +68,21 @@ var G = (function () {
     var age = young ? irand(17, 20) : clamp(Math.round(26 + gauss() * 4), 18, 35);
     var r = clamp(Math.round(base + gauss() * 3 - (young ? 8 : 0)), 25, 94);
     var pot = age < 24 ? clamp(r + irand(2, 14), r, 96) : r;
-    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)) };
+    var p = { id: S.nextId++, n: makeName(nat), a: age, p: pos, r: r, pot: pot, c: club.id, inj: 0, g: 0, ap: 0, ct: S.season + (young ? 3 : irand(0, 3)), at: makeSkills(pos) };
     S.players[p.id] = p;
     club.squad.push(p.id);
     return p;
+  }
+  // New youngsters from the academy: mostly raw, the odd gem
+  function youthIntake(c) {
+    var nat = S.leagues[c.league].nat, n = c.id === S.user ? irand(2, 3) : 2, out = [];
+    for (var i = 0; i < n; i++) {
+      var p = makePlayer(c, pick(['G', 'D', 'D', 'M', 'M', 'F', 'F']), c.str, nat, true);
+      p.a = irand(16, 17); p.r = clamp(Math.round(c.str - 16 + gauss() * 4), 25, 80);
+      p.pot = clamp(p.r + irand(8, 20) + (Math.random() < 0.06 ? 12 : 0), p.r, 95);
+      out.push(p);
+    }
+    return out;
   }
   function makeSquad(club, nat) {
     var s = club.str;
@@ -151,8 +178,8 @@ var G = (function () {
   // ---------- teams ----------
   var FORMATIONS = { '4-4-2': [1, 4, 4, 2], '4-3-3': [1, 4, 3, 3], '4-5-1': [1, 4, 5, 1], '3-5-2': [1, 3, 5, 2], '5-3-2': [1, 5, 3, 2], '3-4-3': [1, 3, 4, 3] };
   function available(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj <= 0; }); }
-  function autoXI(c) {
-    var need = FORMATIONS[c.formation] || FORMATIONS['4-4-2'], pos = ['G', 'D', 'M', 'F'], xi = [], used = {};
+  function autoXI(c, f) {
+    var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], pos = ['G', 'D', 'M', 'F'], xi = [], used = {};
     var av = available(c).sort(function (a, b) { return b.r - a.r; });
     pos.forEach(function (ps, i) {
       av.filter(function (p) { return p.p === ps && !used[p.id]; }).slice(0, need[i]).forEach(function (p) { xi.push(p.id); used[p.id] = 1; });
@@ -181,15 +208,38 @@ var G = (function () {
   }
   // Players out of position play worse; strength is the average effective rating
   function eff(p, slot) { return p.p === slot ? p.r : (p.p === 'G' || slot === 'G') ? p.r * 0.4 : p.r * 0.85; }
-  function strength(c, xi) {
+  function strength(c, xi, f) {
     xi = xi || lineup(c);
-    var need = FORMATIONS[c.formation] || FORMATIONS['4-4-2'], slots = [];
+    var need = FORMATIONS[f || c.formation] || FORMATIONS['4-4-2'], slots = [];
     ['G', 'D', 'M', 'F'].forEach(function (s, i) { for (var k = 0; k < need[i]; k++) slots.push(s); });
     var tot = 0;
     xi.forEach(function (id, i) { tot += eff(S.players[id], slots[i] || 'M'); });
     return tot / 11 - (11 - xi.length) * 4;
   }
   function wageBill(c) { return c.squad.reduce(function (t, id) { return t + wage(S.players[id]); }, 0); }
+
+  // ---------- the assistant manager's pick ----------
+  function assistantPick(c) {
+    var best = null;
+    Object.keys(FORMATIONS).forEach(function (f) {
+      var xi = autoXI(c, f), st = strength(c, xi, f);
+      if (!best || st > best.st + 0.3) best = { f: f, xi: xi, st: st };
+    });
+    var slots = slotList(best.f), lines = { D: [], M: [], F: [] };
+    best.xi.forEach(function (id, i) { if (lines[slots[i]]) lines[slots[i]].push(S.players[id].r); });
+    function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
+    var area = [['D', 'DEFENCE'], ['M', 'MIDFIELD'], ['F', 'ATTACK']].map(function (x) { return { n: x[1], v: avg(lines[x[0]]) }; }).sort(function (a, b) { return b.v - a.v; });
+    var star = best.xi.map(function (id) { return S.players[id]; }).sort(function (a, b) { return b.r - a.r; })[0];
+    var hurt = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj > 0; });
+    var tired = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.a <= 20 && p.pot - p.r >= 8 && best.xi.indexOf(p.id) < 0; })[0];
+    var notes = ['I\'D PLAY ' + best.f + '. OUR ' + area[0].n + ' IS THE STRONGEST PART OF THE TEAM, SO LET\'S USE IT.'];
+    if (area[2].v < area[0].v - 3) notes.push('WE\'RE LIGHT IN ' + area[2].n + ' - WORTH A LOOK IN THE TRANSFER MARKET.');
+    notes.push(star.n + ' IS OUR KEY MAN.');
+    if (hurt.length) notes.push('OUT INJURED: ' + hurt.map(function (p) { return p.n; }).join(', ') + '.');
+    if (tired) notes.push('YOUNG ' + tired.n + ' HAS REAL TALENT. A FEW GAMES WOULD HELP HIM IMPROVE.');
+    var mine = c.xi && c.xi.length === 11 ? strength(c, lineup(c)) : null;
+    return { formation: best.f, xi: best.xi, rating: Math.round(best.st), yours: mine != null ? Math.round(mine) : null, notes: notes };
+  }
 
   // ---------- matches ----------
   // Expected goals from the strength gap; home side gets a small boost
@@ -315,7 +365,7 @@ var G = (function () {
       S.offers = [];
       news('The transfer window has closed.');
     }
-    if (S.week + 1 === WINDOWS[1][0]) { news('The January transfer window is now open.'); contractReminder(); }
+    if (S.week + 1 === WINDOWS[1][0]) { news('The January transfer window is now open.'); contractReminder(); midSeasonGrowth(); }
     boardWeekly();
     S.week++;
     return { league: results, cups: cupResults };
@@ -500,6 +550,27 @@ var G = (function () {
     });
   }
 
+  // ---------- natural development ----------
+  // part = 1 for a full season, 0.5 at the January check. Young players grow faster the more they play;
+  // players past 30 lose a little each year, pace first.
+  function develop(p, part) {
+    var games = p.ap, d;
+    if (p.a <= 21) d = irand(1, 3) + Math.min(4, games / 10);
+    else if (p.a <= 24) d = irand(0, 2) + Math.min(3, games / 15);
+    else if (p.a <= 28) d = irand(-1, 1) + (games > 30 ? 1 : 0);
+    else if (p.a <= 31) d = irand(-2, 1);
+    else d = -irand(1, 3);
+    d = Math.round(d * part);
+    if (d > 0) p.r = Math.min(p.pot, p.r + d); else p.r += d;
+    p.r = clamp(p.r, 20, 95); if (p.pot < p.r) p.pot = p.r;
+    if (!p.at) p.at = makeSkills(p.p);
+    if (part === 1 && p.a >= 29) p.at.pc -= irand(0, 2);         // pace fades first
+    if (part === 1 && p.a >= 31) p.at.pa += irand(0, 1);         // experience helps passing
+  }
+  function midSeasonGrowth() {
+    S.clubs.forEach(function (c) { c.squad.forEach(function (id) { var p = S.players[id]; if (p.a <= 24) develop(p, 0.5); }); });
+  }
+
   // ---------- contracts ----------
   // p.ct is the last season of a player's deal (e.g. 2027 = ends summer 2028)
   function yearsLeft(p) { return p.ct - S.season + 1; }
@@ -602,6 +673,10 @@ var G = (function () {
   function jobOffers(bigger) {
     var me = userClub();
     var list = S.clubs.filter(function (c) { return c.id !== me.id && (bigger ? c.str >= me.str + 3 && c.str <= me.str + 12 : c.str <= me.str - 3 && c.str >= me.str - 18); });
+    if (!bigger && list.length < 3) {
+      // nobody much smaller (e.g. sacked at a tiny club): offer the closest clubs instead
+      list = S.clubs.filter(function (c) { return c.id !== me.id; }).sort(function (a, b) { return Math.abs(a.str - me.str + 4) - Math.abs(b.str - me.str + 4); }).slice(0, 8);
+    }
     shuffle(list);
     return list.slice(0, bigger ? 2 : 3).map(function (c) { return c.id; });
   }
@@ -662,20 +737,28 @@ var G = (function () {
       c.squad.slice().forEach(function (id) {
         var p = S.players[id];
         p.a++;
-        if (p.a <= 23) p.r = Math.min(p.pot, p.r + irand(1, 5));
-        else if (p.a <= 28) p.r += irand(-1, 2);
-        else if (p.a <= 31) p.r += irand(-2, 1);
-        else p.r -= irand(1, 4);
-        p.r = clamp(p.r, 20, 95); if (p.pot < p.r) p.pot = p.r;
+        develop(p, 1);
         if (p.a >= 34 && Math.random() < 0.5 || p.a >= 37) {
           c.squad.splice(c.squad.indexOf(id), 1); delete S.players[id];
           if (c.xi && c.xi.indexOf(id) >= 0) c.xi = null;
           if (c.id === S.user) news(p.n + ' has retired.');
         }
       });
+      var kids = youthIntake(c);
+      if (c.id === S.user) {
+        news('Youth intake: ' + kids.map(function (k) { return k.n + ' (' + k.p + ', ' + k.a + ')'; }).join(', ') + ' join the squad. Give them games and they will improve.');
+        while (c.squad.length > 30) { var w = kids.shift(); if (!w) break; c.squad.splice(c.squad.indexOf(w.id), 1); delete S.players[w.id]; }
+      } else {
+        // computer clubs keep their five best prospects; the rest are let go
+        var kidsAll = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.a <= 20; }).sort(function (a, b) { return b.pot - a.pot; });
+        kidsAll.slice(5).forEach(function (k) { if (c.squad.length > 20) { c.squad.splice(c.squad.indexOf(k.id), 1); delete S.players[k.id]; } });
+      }
+      if (c.id !== S.user) while (c.squad.length > 26) {
+        var worst = c.squad.map(function (id) { return S.players[id]; }).sort(function (a, b) { return (a.r + (a.pot - a.r) * 0.5) - (b.r + (b.pot - b.r) * 0.5); })[0];
+        c.squad.splice(c.squad.indexOf(worst.id), 1); delete S.players[worst.id];
+      }
       var nat = S.leagues[c.league].nat;
       while (c.squad.length < 20) makePlayer(c, pick(['G', 'D', 'D', 'M', 'M', 'F']), c.str, nat, true);
-      if (c.id === S.user) news('Your youth team has produced new players for the squad.');
       var top = c.squad.map(function (id) { return S.players[id].r; }).sort(function (a, b) { return b - a; }).slice(0, 14);
       c.str = Math.round(top.reduce(function (a, b) { return a + b; }, 0) / top.length);
       var cap = 1e6 * Math.pow(1.178, c.str - 55) * (c.id === S.user ? 1.5 : 1);           // the most a club of this size would spend
@@ -710,7 +793,7 @@ var G = (function () {
       var x = JSON.parse(localStorage.getItem(slot));
       if (x && x.clubs && x.v >= 2) {
         S = x;
-        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); });
+        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); if (!p.at) p.at = makeSkills(p.p); });
         return true;
       }
     } catch (e) {}
@@ -722,7 +805,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, slotList: slotList, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
+    lineup: lineup, autoXI: autoXI, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,

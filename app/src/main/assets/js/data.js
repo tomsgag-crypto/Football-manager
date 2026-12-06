@@ -1,34 +1,35 @@
 // Leagues and clubs. The number after each club is its strength (roughly the average rating of its first team).
-// Club line-ups are the 2025/26 divisions; edit here to move clubs between leagues.
+// Club line-ups are the 2026/27 divisions (after 2025/26 promotions and relegations); edit here to move clubs between leagues.
 var LEAGUE_DATA = [
   { id: 'ENG1', name: 'PREMIER LEAGUE', country: 'ENGLAND', tier: 1, nat: 'en', clubs:
     'Arsenal:86,Liverpool:86,Manchester City:86,Chelsea:83,Newcastle United:80,Aston Villa:80,Manchester United:79,Tottenham Hotspur:79,' +
-    'Brighton:77,Crystal Palace:77,Nottingham Forest:76,Bournemouth:76,Brentford:75,Fulham:75,Everton:74,West Ham United:74,' +
-    'Wolves:72,Leeds United:72,Sunderland:71,Burnley:70' },
+    'Brighton:77,Crystal Palace:77,Nottingham Forest:76,Bournemouth:76,Brentford:75,Fulham:75,Everton:74,Leeds United:72,' +
+    'Sunderland:71,Coventry City:71,Ipswich Town:70,Hull City:69' },
   { id: 'ENG2', name: 'CHAMPIONSHIP', country: 'ENGLAND', tier: 2, nat: 'en', clubs:
-    'Southampton:68,Leicester City:67,Ipswich Town:67,Sheffield United:65,Middlesbrough:65,Coventry City:65,Norwich City:64,West Brom:64,' +
-    'Watford:63,Bristol City:63,Wrexham:63,Birmingham City:63,Hull City:62,Stoke City:62,Swansea City:62,Millwall:62,' +
-    'Blackburn Rovers:62,Derby County:61,Preston North End:61,QPR:61,Portsmouth:60,Charlton Athletic:60,Oxford United:59,Sheffield Wednesday:58' },
+    'West Ham United:72,Burnley:69,Wolves:68,Southampton:67,Sheffield United:65,Middlesbrough:65,Norwich City:64,West Brom:64,' +
+    'Watford:63,Bristol City:63,Wrexham:63,Birmingham City:63,Stoke City:62,Swansea City:62,Millwall:62,Blackburn Rovers:62,' +
+    'Derby County:61,Preston North End:60,QPR:61,Portsmouth:60,Charlton Athletic:60,Cardiff City:60,Lincoln City:59,Bolton Wanderers:59' },
   { id: 'ENG3', name: 'LEAGUE ONE', country: 'ENGLAND', tier: 3, nat: 'en', clubs:
-    'Cardiff City:58,Luton Town:58,Huddersfield Town:57,Bolton Wanderers:57,Stockport County:56,Wigan Athletic:55,Plymouth Argyle:55,Wycombe Wanderers:55,' +
-    'Reading:54,Barnsley:54,Lincoln City:54,Blackpool:53,Bradford City:53,Leyton Orient:53,Peterborough United:52,Rotherham United:52,' +
-    'Mansfield Town:52,Stevenage:52,Doncaster Rovers:52,Exeter City:51,Port Vale:51,AFC Wimbledon:51,Burton Albion:50,Northampton Town:50' },
+    'Leicester City:63,Oxford United:58,Luton Town:58,Huddersfield Town:57,Stockport County:56,Sheffield Wednesday:55,Wigan Athletic:55,Plymouth Argyle:55,' +
+    'Wycombe Wanderers:55,Reading:54,Barnsley:54,Blackpool:53,Bradford City:53,Leyton Orient:53,Peterborough United:52,Mansfield Town:52,' +
+    'Stevenage:52,Doncaster Rovers:52,AFC Wimbledon:51,MK Dons:51,Burton Albion:50,Bromley:50,Cambridge United:50,Notts County:50' },
   { id: 'ENG4', name: 'LEAGUE TWO', country: 'ENGLAND', tier: 4, nat: 'en', clubs:
-    'MK Dons:50,Notts County:49,Chesterfield:48,Walsall:48,Salford City:48,Swindon Town:47,Grimsby Town:47,Gillingham:47,' +
-    'Cambridge United:46,Crewe Alexandra:46,Bristol Rovers:46,Bromley:45,Colchester United:45,Fleetwood Town:45,Shrewsbury Town:45,Oldham Athletic:45,' +
-    'Barnet:44,Tranmere Rovers:44,Crawley Town:44,Cheltenham Town:43,Barrow:43,Newport County:42,Harrogate Town:42,Accrington Stanley:42' },
+    'Rotherham United:51,Exeter City:50,Port Vale:50,Northampton Town:49,Chesterfield:48,Walsall:48,Salford City:48,Swindon Town:47,' +
+    'Grimsby Town:47,Gillingham:47,Crewe Alexandra:46,Bristol Rovers:46,Colchester United:45,Fleetwood Town:45,Shrewsbury Town:45,Oldham Athletic:45,' +
+    'York City:45,Rochdale:45,Barnet:44,Tranmere Rovers:44,Crawley Town:44,Cheltenham Town:43,Newport County:42,Accrington Stanley:42' },
   { id: 'ESP1', name: 'LA LIGA', country: 'SPAIN', tier: 1, nat: 'es', clubs:
     'Real Madrid:87,Barcelona:87,Atlético Madrid:83,Athletic Club:79,Villarreal:79,Real Betis:77,Real Sociedad:76,Valencia:74,' +
-    'Celta Vigo:74,Sevilla:74,Girona:73,Osasuna:73,Rayo Vallecano:73,Mallorca:72,Getafe:72,Espanyol:72,Alavés:71,Elche:69,Levante:69,Real Oviedo:68' },
+    'Celta Vigo:74,Sevilla:74,Osasuna:73,Rayo Vallecano:73,Getafe:72,Espanyol:72,Alavés:71,Elche:69,Levante:69,' +
+    'Racing Santander:69,Deportivo La Coruña:69,Málaga:68' },
   { id: 'ITA1', name: 'SERIE A', country: 'ITALY', tier: 1, nat: 'it', clubs:
     'Inter:85,Napoli:84,Juventus:82,Milan:82,Atalanta:80,Roma:80,Lazio:77,Fiorentina:77,Bologna:77,Como:76,' +
-    'Torino:73,Udinese:72,Genoa:71,Sassuolo:71,Parma:70,Cagliari:70,Lecce:69,Hellas Verona:69,Cremonese:68,Pisa:68' },
+    'Torino:73,Udinese:72,Genoa:71,Sassuolo:71,Parma:70,Cagliari:70,Lecce:69,Venezia:69,Frosinone:68,Monza:68' },
   { id: 'GER1', name: 'BUNDESLIGA', country: 'GERMANY', tier: 1, nat: 'de', clubs:
     'Bayern Munich:87,Borussia Dortmund:82,Bayer Leverkusen:81,RB Leipzig:80,Eintracht Frankfurt:79,Stuttgart:78,Freiburg:76,Hoffenheim:75,' +
-    "Borussia M'gladbach:74,Wolfsburg:74,Mainz:73,Werder Bremen:73,Union Berlin:72,Augsburg:72,Köln:71,Hamburg:71,St. Pauli:70,Heidenheim:69" },
+    "Borussia M'gladbach:74,Mainz:73,Werder Bremen:73,Union Berlin:72,Augsburg:72,Köln:71,Hamburg:71,Schalke 04:70,Elversberg:68,Paderborn:68" },
   { id: 'FRA1', name: 'LIGUE 1', country: 'FRANCE', tier: 1, nat: 'fr', clubs:
-    'Paris Saint-Germain:87,Marseille:80,Monaco:80,Lille:78,Lyon:78,Nice:76,Lens:76,Rennes:76,Strasbourg:75,' +
-    'Brest:73,Toulouse:72,Nantes:71,Paris FC:70,Auxerre:70,Angers:69,Le Havre:69,Lorient:69,Metz:68' }
+    'Paris Saint-Germain:87,Marseille:80,Monaco:80,Lens:78,Lille:78,Lyon:78,Nice:75,Rennes:76,Strasbourg:75,' +
+    'Brest:73,Toulouse:72,Paris FC:70,Auxerre:70,Angers:69,Le Havre:69,Lorient:69,Troyes:68,Le Mans:67' }
 ];
 
 // English promotion and relegation: how many clubs swap between each pair of divisions
