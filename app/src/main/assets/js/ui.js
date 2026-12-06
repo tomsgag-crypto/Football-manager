@@ -516,19 +516,39 @@ var UI = (function () {
   };
 
   // ---------- squad ----------
-  SCREENS.squad = function () {
-    var c = G.userClub(), xi = G.lineup(c);
-    add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
-      h('div', { 'class': 'bar small c' }, h('span', null, '★ IN TEAM · LAST YR = CONTRACT ENDS'), h('span', null, 'AGE RAT')));
-    var l = h('div', { 'class': 'list' });
-    c.squad.map(plr).sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; }).forEach(function (p) {
-      l.appendChild(h('div', { 'class': 'item', onclick: function () { go('player', p.id); } },
-        h('span', { 'class': 'pos pos' + p.p }, p.p), h('span', { 'class': 'y', style: 'width:1em' }, xi.indexOf(p.id) >= 0 ? '★' : ''),
-        h('span', { 'class': 'grow' }, p.n), p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ ' + p.inj + 'W') : null,
-        G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o small' }, 'LAST YR') : null,
-        h('span', { 'class': 'num' }, p.a), h('span', { 'class': 'num w' }, p.r)));
+  SCREENS.squad = function (sortKey) {
+    var c = G.userClub(), xi = G.lineup(c), key = sortKey || 'pos';
+    var cols = [['a', 'AGE'], ['r', 'RAT']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
+    function val(p, k) { return k === 'a' ? p.a : k === 'r' ? p.r : G.skill(p, k); }
+    var list = c.squad.map(plr).sort(function (x, y) {
+      if (key === 'pos') return 'GDMF'.indexOf(x.p) - 'GDMF'.indexOf(y.p) || y.r - x.r;
+      return key === 'a' ? x.a - y.a : val(y, key) - val(x, key);
     });
-    add(l);
+    add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
+      h('div', { 'class': 'small c' }, 'TAP A HEADING TO SORT · TAP A PLAYER FOR DETAILS'),
+      h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, '★'), ' IN TEAM · ', h('span', { 'class': 'r' }, '+3'), ' INJURED (WEEKS) · ', h('span', { 'class': 'o' }, '◷'), ' CONTRACT ENDING'));
+    var head = h('tr', null,
+      h('th', { 'class': 'sq-name' + (key === 'pos' ? ' on' : ''), onclick: function () { replace('squad', 'pos'); } }, 'POS · PLAYER'),
+      cols.map(function (k) { return h('th', { 'class': key === k[0] ? 'on' : '', onclick: function () { replace('squad', k[0]); } }, k[1]); }));
+    var tb = h('table', { 'class': 'squad' }, head);
+    list.forEach(function (p) {
+      var tags = [];
+      if (xi.indexOf(p.id) >= 0) tags.push(h('span', { 'class': 'y' }, '★ '));
+      tb.appendChild(h('tr', { onclick: function () { go('player', p.id); } },
+        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.2em' }, p.p), tags, p.n.split(' ')[0][0] + '. ' + surname(p.n),
+          p.inj > 0 ? h('span', { 'class': 'r' }, ' +' + p.inj) : null,
+          G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o' }, ' ◷') : null),
+        cols.map(function (k) {
+          var v = val(p, k[0]);
+          var cls = k[0] === 'a' ? '' : v >= 80 ? 'g' : v >= 65 ? 'w' : v >= 50 ? 'y' : 'r dim';
+          return h('td', { 'class': cls + (key === k[0] ? ' on' : '') }, v);
+        })));
+    });
+    var sc = h('div', { 'class': 'scroll' }, tb);
+    add(sc, h('div', { 'class': 'small dim' }, 'GREEN 80+ · WHITE 65+ · YELLOW 50+ · RED BELOW 50'));
+    // bring the sorted column into view on narrow screens
+    var th = tb.querySelector('th.on');
+    if (th && key !== 'pos') { var nameW = tb.querySelector('th.sq-name').getBoundingClientRect().width + 40; sc.scrollLeft = Math.max(0, th.offsetLeft - nameW); }
   };
   // ---------- tables ----------
   SCREENS.table = function (lid) {

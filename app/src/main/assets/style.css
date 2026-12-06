@@ -145,3 +145,13 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
 .sk b { font-weight: normal; color: var(--white); text-align: right; }
 .skbar { height: 12px; background: var(--dark); } .skbar > div { height: 100%; }
 .asst { border-color: var(--cyan); display: flex; flex-direction: column; gap: 4px; }
+
+/* Squad table: every rating side by side; scrolls sideways on narrow screens, names stay put */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.squad { font-size: .8em; min-width: 100%; }
+table.squad th { cursor: pointer; padding: 6px 4px; } table.squad th.on { color: var(--yellow); }
+table.squad td { padding: 9px 4px; border-bottom: 2px dotted var(--dark); }
+table.squad td.on { background: rgba(255,255,119,.08); }
+table.squad tr:active td { background: var(--dark); }
+table.squad .sq-pos { text-align: center; width: 2em; }
+table.squad .sq-name { text-align: left; white-space: nowrap; position: sticky; left: 0; background: var(--bg); }
