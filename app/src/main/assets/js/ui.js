@@ -946,21 +946,24 @@ var UI = (function () {
     // buy: search the market
     var f = SCREENS.transfers.f || (SCREENS.transfers.f = {});
     if (f.price == null) f.price = 'budget';
-    ['minR', 'maxA', 'skill', 'minS'].forEach(function (k) { if (f[k] == null) f[k] = k === 'skill' ? '' : 0; });
+    ['minR', 'maxR', 'minA', 'maxA', 'skill', 'minS'].forEach(function (k) { if (f[k] == null) f[k] = k === 'skill' ? '' : 0; });
     if (!f.pos) f.pos = 'ALL'; if (!f.sort) f.sort = 'r';
     var SK = { pa: 'PASSING', pc: 'PACE', sh: 'SHOOTING', tk: 'TACKLING', gk: 'GOALKEEPING', at: 'ATTACKING', df: 'DEFENDING' };
     // a drop-down filter that redraws the list when changed
+    function range(a, b, st) { var o = []; for (var v = a; v <= b; v += st) o.push([v, String(v)]); return o; }
     function pick(label, key, opts, num) {
       var sel = h('select', { onchange: function () { f[key] = num ? +sel.value : sel.value; replace('transfers', 'buy'); } },
         opts.map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (String(o[0]) === String(f[key])) e.selected = true; return e; }));
-      return h('label', { 'class': 'flt' }, h('span', { 'class': 'small c' }, label), sel);
+      return label ? h('label', { 'class': 'flt' }, h('span', { 'class': 'small c' }, label), sel) : sel;
     }
     var maxP = f.price === 'budget' ? me.budget : f.price === 'any' ? Infinity : +f.price;
     add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); })),
       h('div', { 'class': 'filters' },
         pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [250e3, '£250K'], [500e3, '£500K'], [1e6, '£1M'], [2.5e6, '£2.5M'], [5e6, '£5M'], [10e6, '£10M'], [20e6, '£20M'], [35e6, '£35M'], [50e6, '£50M'], [75e6, '£75M'], [100e6, '£100M']]),
-        pick('MIN OVERALL', 'minR', [[0, 'ANY']].concat([50, 55, 60, 65, 70, 75, 80, 85, 90].map(function (v) { return [v, v + '+']; })), true),
-        pick('MAX AGE', 'maxA', [[0, 'ANY'], [19, 'UNDER 20'], [21, '21 OR UNDER'], [23, '23 OR UNDER'], [25, '25 OR UNDER'], [28, '28 OR UNDER'], [31, '31 OR UNDER']], true),
+        h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'OVERALL FROM - TO'), h('div', { 'class': 'pair' },
+          pick('', 'minR', [[0, 'ANY']].concat(range(40, 95, 5)), true), pick('', 'maxR', [[0, 'ANY']].concat(range(45, 99, 5)), true))),
+        h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'AGE FROM - TO'), h('div', { 'class': 'pair' },
+          pick('', 'minA', [[0, 'ANY']].concat(range(16, 38, 1)), true), pick('', 'maxA', [[0, 'ANY']].concat(range(16, 40, 1)), true))),
         pick('SKILL', 'skill', [['', 'ANY']].concat(Object.keys(SK).map(function (k) { return [k, SK[k]]; }))),
         f.skill ? pick(SK[f.skill] + ' AT LEAST', 'minS', [[0, 'ANY']].concat([50, 60, 65, 70, 75, 80, 85, 90].map(function (v) { return [v, v + '+']; })), true) : null,
         pick('SORT BY', 'sort', [['r', 'BEST OVERALL'], ['cheap', 'CHEAPEST'], ['a', 'YOUNGEST']].concat(f.skill ? [['skill', 'BEST ' + SK[f.skill]]] : []))));
@@ -968,6 +971,8 @@ var UI = (function () {
       if (p.c === S.user || (f.pos !== 'ALL' && p.p !== f.pos)) return false;
       if (f.minR && p.r < f.minR) return false;
       if (f.maxA && p.a > f.maxA) return false;
+      if (f.minA && p.a < f.minA) return false;
+      if (f.maxR && p.r > f.maxR) return false;
       if (f.skill && f.minS && G.skill(p, f.skill) < f.minS) return false;
       if (G.value(p) * 0.6 > maxP) return false;
       p._ask = G.askingPrice(p, xc);
