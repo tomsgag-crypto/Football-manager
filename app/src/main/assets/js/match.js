@@ -88,6 +88,8 @@ LiveMatch.prototype = {
   },
   // Formation slots and roles, minus one for each player sent off (lose a forward first, then a midfielder)
   slotsFor: function (t) {
+    // after a red card the team keeps its shape minus that player's spot (until the manager picks a new formation)
+    if (t.shape && t.shape.formation === t.formation && t.shape.slots.length === t.on.length) return { slots: t.shape.slots.slice(), roles: t.shape.roles.slice() };
     var s = G.slotList(t.formation).slice(), r = G.roleList(t.formation);
     for (var k = 0; k < t.reds; k++) {
       var cnt = function (x) { return s.filter(function (y) { return y === x; }).length; };
@@ -482,9 +484,22 @@ LiveMatch.prototype = {
   sendOff: function (t, id) {
     var i = t.on.indexOf(id); if (i < 0) return;
     t.end = t.end || {}; t.end[id] = this.fit(t, id);
-    t.on.splice(i, 1); t.reds++; t.sentOff[id] = 1;
     var wasGK = t.slots[i] === 'G';
-    this.assign(t, false); this.place();
+    // everyone else stays exactly where they were; only the sent-off man's position goes
+    var slots = t.slots.slice(), roles = t.roles.slice(), on = t.on.slice();
+    if (wasGK) {
+      // no keeper: the last forward (or midfielder) goes in goal until a sub keeper comes on
+      var j = slots.lastIndexOf('F'); if (j < 0) j = slots.lastIndexOf('M');
+      if (j >= 0) {
+        var stand = on[j];
+        slots[i] = 'G'; roles[i] = 'GK'; on[i] = stand;
+        slots.splice(j, 1); roles.splice(j, 1); on.splice(j, 1);
+        this.say(this.minute(), this.short(stand) + ' GOES IN GOAL!', 'c');
+      } else { slots.splice(i, 1); roles.splice(i, 1); on.splice(i, 1); }
+    } else { slots.splice(i, 1); roles.splice(i, 1); on.splice(i, 1); }
+    t.on = on; t.reds++; t.sentOff[id] = 1;
+    t.shape = { formation: t.formation, slots: slots, roles: roles };
+    this.assign(t, true); this.place();
     if (t.user) { this.userRed = id; return; }
     // computer manager: bring the reserve keeper on if the keeper went
     if (wasGK && t.subsLeft) {
