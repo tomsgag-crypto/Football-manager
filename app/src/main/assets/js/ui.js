@@ -149,6 +149,9 @@ var UI = (function () {
 
     var main = h('div', { 'class': 'split' });
     var left = h('div', { 'class': 'list', style: 'gap:10px' });
+    if (!c.squad.some(function (id) { return S.players[id].real; }))
+      left.appendChild(h('div', { 'class': 'box', style: 'border-color:var(--red)' }, h('span', { 'class': 'r' }, 'OLD SAVE: '),
+        'THIS GAME WAS STARTED BEFORE REAL PLAYERS WERE ADDED. TAP QUIT, THEN NEW GAME, FOR THE REAL SQUADS.'));
     if (G.windowOpen()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--green)' }, h('span', { 'class': 'g' }, 'TRANSFER WINDOW OPEN'),
       (S.offers || []).length ? h('span', { 'class': 'y' }, ' · ' + S.offers.length + ' OFFER' + (S.offers.length > 1 ? 'S' : '') + ' FOR YOUR PLAYERS') : null));
     var exp = G.expiring(c);
