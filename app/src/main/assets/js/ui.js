@@ -305,7 +305,7 @@ var UI = (function () {
     var board = h('div', { 'class': 'board' }), side = h('div', { 'class': 'list reserves' });
     var info = h('div', { 'class': 'small c' });
     var benchBox = h('div', { 'class': 'list reserves benchl' });
-    var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, benchBox, h('div', { 'class': 'c small' }, 'RESERVES · TAP + TO PUT ON THE BENCH'), side));
+    var area = h('div', { 'class': 'split tsplit' }, board, h('div', null, benchBox, h('div', { 'class': 'c small' }, 'RESERVES'), side));
     var chips = h('div', { 'class': 'chips' }), style = h('div');
     var asst = h('div', { 'class': 'box asst' });
     add(topbar('TACTICS'), asst, chips, style, info,
@@ -313,17 +313,19 @@ var UI = (function () {
       h('div', { 'class': 'row-btns' }, btn('DONE', back, 'go')));
     // keep the same players but put each in the best slot for the new shape
     function fitToSlots(ids) { return G.arrange(ids, c.formation); }
+    // swap any two players between the team, the subs bench and the reserves
     function swap(a, b) {
       if (a === b) return;
-      var ia = c.xi.indexOf(a), ib = c.xi.indexOf(b);
-      if (ia < 0 && ib < 0) return;
-      var pa = plr(a), pb = plr(b);
-      if ((ia < 0 && pa.inj > 0) || (ib < 0 && pb.inj > 0)) { info.textContent = 'INJURED PLAYERS CAN\'T BE PICKED.'; info.className = 'small r'; return; }
-      if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
-      else if (ia >= 0) c.xi[ia] = b; else c.xi[ib] = a;
-      // a sub moved into the team: the player he replaced takes his place on the bench
-      var bn = c.bench || [], out = ia >= 0 && ib < 0 ? a : ib >= 0 && ia < 0 ? b : null, inn = out === a ? b : a;
-      if (out != null && bn.indexOf(inn) >= 0) bn[bn.indexOf(inn)] = out;
+      var bn = G.benchFor(c, c.xi);                       // the bench as it stands (your picks + assistant's)
+      var where = function (id) { return c.xi.indexOf(id) >= 0 ? 'xi' : bn.indexOf(id) >= 0 ? 'bench' : 'res'; };
+      var wa = where(a), wb = where(b), pa = plr(a), pb = plr(b);
+      if (wa === 'res' && wb === 'res') return;
+      var bad = function (p, w) { return w === 'res' && (p.inj > 0 || p.ban > 0); };
+      if (bad(pa, wa) || bad(pb, wb)) { info.textContent = 'INJURED OR SUSPENDED PLAYERS CAN\'T BE PICKED.'; info.className = 'small r'; return; }
+      var ia = c.xi.indexOf(a), ib = c.xi.indexOf(b), ja = bn.indexOf(a), jb = bn.indexOf(b);
+      if (ia >= 0) c.xi[ia] = b; if (ib >= 0) c.xi[ib] = a;
+      if (ja >= 0) bn[ja] = b; if (jb >= 0) bn[jb] = a;
+      c.bench = bn.filter(function (id) { return c.xi.indexOf(id) < 0; });   // once you touch the bench it's yours
       autosave();
     }
     function tap(id) {
@@ -364,19 +366,18 @@ var UI = (function () {
           h('span', { 'class': 'ta' }, h('b', null, r), ' ', h('i', null, p.a + 'Y'), fitOf(p) < 100 ? h('i', { 'class': fitCls(fitOf(p)) }, ' ' + fitOf(p) + '%') : null)));
       });
       info.className = 'small c';
-      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER). ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
+      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER) - WORKS FOR THE TEAM, SUBS BENCH AND RESERVES. ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
       // substitutes' bench: your picks (B), with the assistant filling any empty places
       c.bench = (c.bench || []).filter(function (id) { var p = plr(id); return p && p.c === c.id && c.xi.indexOf(id) < 0; });
       var shown = G.benchFor(c, c.xi);
       benchBox.innerHTML = '';
       benchBox.appendChild(h('div', { 'class': 'bar small' }, h('span', { 'class': 'c' }, 'SUBS BENCH (' + shown.length + '/7)'),
-        h('span', null, btn('CLEAR', function () { c.bench = []; autosave(); draw(); }, 'alt mini'), ' ', btn('LOCK IN', function () { c.bench = shown.slice(); autosave(); draw(); }, 'alt mini'))));
+        h('span', null, btn('LET ASSISTANT PICK', function () { c.bench = []; autosave(); draw(); }, 'alt mini'))));
       shown.forEach(function (id) {
         var p = plr(id), picked = c.bench.indexOf(id) >= 0;
         benchBox.appendChild(h('div', { 'class': 'item' + (sel === id ? ' sel' : ''), 'data-pid': id },
           h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)')),
-          h('span', { 'class': 'small dim' }, p.a + 'Y'), h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
-          h('button', { 'class': 'mini alt', 'data-bench': id, onclick: function () { if (picked) c.bench.splice(c.bench.indexOf(id), 1); else { c.bench = shown.filter(function (x) { return x !== id; }); } autosave(); draw(); } }, '−')));
+          h('span', { 'class': 'small dim' }, p.a + 'Y'), h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r)));
       });
       side.innerHTML = '';
       c.squad.filter(function (id) { return c.xi.indexOf(id) < 0 && shown.indexOf(id) < 0; }).map(plr)
@@ -386,12 +387,7 @@ var UI = (function () {
             h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
             h('span', { 'class': 'small dim' }, p.a + 'Y'),
             p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : p.ban > 0 ? h('span', { 'class': 'r small' }, 'BAN') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
-            p.inj > 0 || p.ban > 0 ? null : h('button', { 'class': 'mini alt', 'data-bench': p.id, onclick: function () {
-              // bench full: drop the last assistant pick (or your last pick) to make room
-              var picks = c.bench.slice();
-              if (picks.length >= 7) picks.pop();
-              picks.push(p.id); c.bench = picks; autosave(); draw();
-            } }, '+')));
+            null));
         });
     }
     // dragging with a finger: a ghost follows, drop it on another player
