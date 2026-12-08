@@ -125,7 +125,7 @@ var UI = (function () {
     add(l);
   };
   SCREENS.confirmClub = function (cid) {
-    var c = club(cid), lg = G.S.leagues[c.league];
+    var c = club(cid), lg = G.lgOf(c);
     add(topbar('THE JOB'),
       h('h1', null, c.name),
       h('div', { 'class': 'box' },
@@ -194,12 +194,12 @@ var UI = (function () {
     } else {
       var fx = G.nextUserFixture();
       if (fx) {
-        var home = fx.f.h === c.id, opp = club(home ? fx.f.a : fx.f.h), ot = G.S.leagues[opp.league].table[opp.id];
+        var home = fx.f.h === c.id, opp = club(home ? fx.f.a : fx.f.h), olg = G.lgOf(opp), ot = olg.table[opp.id] || {};
         left.appendChild(h('div', { 'class': 'box hl' },
           h('div', { 'class': 'c small' }, 'NEXT MATCH · ' + fx.name + (fx.round ? ' · ' + fx.round : '')),
           h('h2', { 'class': 'w' }, (home ? 'V ' : '@ ') + opp.name + (home ? ' (H)' : ' (A)')),
-          h('div', { 'class': 'small' }, opp.league !== c.league ? G.S.leagues[opp.league].name + ' · ' : '',
-            (ot.p ? ord(G.sortedTable(G.S.leagues[opp.league]).indexOf(opp.id) + 1) : 'UNRANKED') + ' · ' + stars(opp.str) + ' · FORM ' + (ot.form || '-'))));
+          h('div', { 'class': 'small' }, opp.league === 'EUR' ? (opp.country || 'EUROPE') + ' · ' : opp.league !== c.league ? olg.name + ' · ' : '',
+            (ot.p ? ord(G.sortedTable(olg).indexOf(opp.id) + 1) + ' · ' : '') + stars(opp.str) + (ot.form ? ' · FORM ' + ot.form : ''))));
         var ap = G.assistantPick(c), mine = Math.round(G.strength(c, G.lineup(c)));
         if (ap.rating > mine) left.appendChild(h('div', { 'class': 'box small', onclick: function () { go('tactics'); } }, h('span', { 'class': 'c' }, 'ASSISTANT: '), 'I\'VE GOT A STRONGER TEAM FOR THIS ONE (' + ap.formation + ', RATING ' + ap.rating + ' V ' + mine + '). TAP TO SEE IT.'));
         left.appendChild(h('div', { 'class': 'row-btns' }, btn('TEAM', function () { go('tactics'); }, 'alt'),
@@ -1064,9 +1064,12 @@ var UI = (function () {
 
   // ---------- cups ----------
   SCREENS.cups = function (k) {
-    var S = G.S, keys = Object.keys(G.CUPS); k = k || 'FA';
-    add(topbar('CUPS'), h('div', { 'class': 'chips' }, keys.map(function (x) { return btn(G.CUPS[x].name, function () { replace('cups', x); }, x === k ? 'on' : 'alt'); })));
-    var cup = S.cups[k], me = S.user;
+    var S = G.S, keys = Object.keys(G.CUPS).filter(function (x) { return !G.CUPS[x].legacy || S.cups[x]; }), me = S.user;
+    if (!k) k = G.EURO_KEYS.filter(function (x) { return S.cups[x] && S.cups[x].entrants.indexOf(me) >= 0; })[0] || 'FA';
+    add(topbar('CUPS & EUROPE'), h('div', { 'class': 'chips' }, keys.map(function (x) { return btn(G.CUPS[x].short || G.CUPS[x].name, function () { replace('cups', x); }, x === k ? 'on' : 'alt'); })));
+    add(h('h2', { 'class': 'c' }, G.CUPS[k].name));
+    var cup = S.cups[k];
+    if (cup && cup.euro2) { euroScreen(k, cup); return; }
     if (!cup || !cup.rounds.length) { add(h('p', null, 'NOT RUNNING THIS SEASON.')); return; }
     var inIt = cup.entrants.indexOf(me) >= 0, status;
     if (!inIt) status = 'YOU ARE NOT IN THIS COMPETITION.';
@@ -1089,6 +1092,52 @@ var UI = (function () {
       })));
     });
   };
+
+  // European competitions: league-phase table, your games, then the knockouts
+  function euroScreen(k, cup) {
+    var S = G.S, me = S.user, inIt = cup.entrants.indexOf(me) >= 0, tb = cup.final || G.euroTable(k), lp = cup.rounds[cup.rounds.length - 1].lp;
+    var status;
+    if (!inIt) status = 'YOU ARE NOT IN THE ' + G.CUPS[k].name + ' THIS SEASON.';
+    else if (cup.winner === me) status = 'YOU WON IT!';
+    else {
+      var pos = tb.indexOf(me), outR = null;
+      cup.rounds.forEach(function (r) { r.ties.forEach(function (t) { if ((t.h === me || t.a === me) && t.win != null && t.win !== me) outR = G.roundLabel(r).replace(' 2ND LEG', ''); }); });
+      status = cup.final && pos >= 24 ? 'KNOCKED OUT: FINISHED ' + ord(pos + 1) + ' IN THE LEAGUE PHASE.' : outR ? 'KNOCKED OUT IN THE ' + outR + '.' : lp ? 'LEAGUE PHASE: YOU ARE ' + ord(pos + 1) + ' OF 36.' : 'STILL IN IT!';
+    }
+    add(h('div', { 'class': 'box' + (/STILL|WON|LEAGUE PHASE/.test(status) ? ' hl' : '') }, status, cup.winner != null ? h('div', { 'class': 'y' }, 'WINNERS: ' + club(cup.winner).name) : null));
+    // knockout rounds (newest first)
+    cup.rounds.slice().reverse().forEach(function (r) {
+      if (r.lp) return;
+      add(h('div', { 'class': 'c small' }, r.label + ' · WEEK ' + r.week));
+      add(h('div', { 'class': 'list small' }, r.ties.map(function (t) {
+        var mine = t.h === me || t.a === me;
+        return h('div', { 'class': 'item' + (mine ? ' me' : '') }, h('span', { 'class': 'grow right' + (t.win === t.h ? ' w' : '') }, club(t.h).name),
+          h('span', { style: 'width:4.6em;text-align:center' }, t.hg === null ? 'V' : t.hg + '-' + t.ag + (t.pen ? 'P' : '') + (t.agg ? ' (' + t.agg[0] + '-' + t.agg[1] + ')' : '')),
+          h('span', { 'class': 'grow' + (t.win === t.a ? ' w' : '') }, club(t.a).name));
+      })));
+    });
+    // your league-phase games
+    if (inIt) {
+      add(h('div', { 'class': 'c small' }, 'YOUR LEAGUE PHASE GAMES'));
+      add(h('div', { 'class': 'list small' }, cup.sched.map(function (md, i) {
+        var t = md.filter(function (x) { return x.h === me || x.a === me; })[0]; if (!t) return null;
+        var home = t.h === me, opp = club(home ? t.a : t.h), res = t.hg === null ? null : (home ? t.hg + '-' + t.ag : t.ag + '-' + t.hg);
+        var col = res == null ? '' : (home ? t.hg - t.ag : t.ag - t.hg) > 0 ? 'g' : (home ? t.hg - t.ag : t.ag - t.hg) < 0 ? 'r' : 'y';
+        return h('div', { 'class': 'item' }, h('span', { 'class': 'dim', style: 'width:3.6em' }, 'MD' + (i + 1) + ' W' + G.CUPS[k].md[i]),
+          h('span', { 'class': 'grow' }, (home ? 'V ' : '@ ') + opp.name, h('span', { 'class': 'dim' }, ' · ' + (opp.country || G.lgOf(opp).country || ''))), h('span', { 'class': col }, res || '-'));
+      })));
+    }
+    // the 36-team table
+    add(h('div', { 'class': 'small' }, h('span', { 'class': 'g' }, '■ 1-8 ROUND OF 16'), '  ', h('span', { 'class': 'y' }, '■ 9-24 PLAY-OFFS'), '  ', h('span', { 'class': 'r' }, '■ 25-36 OUT')));
+    var t2 = h('table', { 'class': 'ltable' }, h('tr', null, h('th', { 'class': 'club stk1' }, '#  CLUB'), ['P', 'GD', 'PTS', 'W', 'D', 'L', 'F', 'A'].map(function (x, i) { return h('th', { 'class': i === 0 || i === 3 ? 'sep' : '' }, x); })));
+    tb.forEach(function (cid, i) {
+      var r = cup.table[cid], cls = (cid === me ? 'me ' : '') + (i < 8 ? 'up' : i < 24 ? 'po' : 'down');
+      t2.appendChild(h('tr', { 'class': cls }, h('td', { 'class': 'club stk1' }, h('span', { 'class': 'pn' }, i + 1), club(cid).name),
+        h('td', { 'class': 'sep' }, r.p), h('td', null, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga)), h('td', { 'class': 'w' }, r.pts),
+        h('td', { 'class': 'sep' }, r.w), h('td', null, r.d), h('td', null, r.l), h('td', null, r.gf), h('td', null, r.ga)));
+    });
+    add(h('div', { 'class': 'c small' }, 'LEAGUE PHASE TABLE'), h('div', { 'class': 'scroll' }, t2));
+  }
 
   // ---------- history ----------
   SCREENS.history = function () {
@@ -1113,7 +1162,7 @@ var UI = (function () {
       h('div', { 'class': 'list' }, offers.map(function (cid) {
         var c = club(cid);
         return h('div', { 'class': 'item', onclick: function () { G.S.sackOffers = null; G.takeJob(cid); autosave(); reset('hub'); } },
-          h('span', { 'class': 'grow' }, c.name, h('br'), h('span', { 'class': 'small dim' }, G.S.leagues[c.league].name)), h('span', { 'class': 'y' }, stars(c.str)));
+          h('span', { 'class': 'grow' }, c.name, h('br'), h('span', { 'class': 'small dim' }, G.lgOf(c).name)), h('span', { 'class': 'y' }, stars(c.str)));
       })),
       btn('GIVE UP AND RETIRE', function () { G.S.sackOffers = null; reset('title'); }, 'alt'));
   };

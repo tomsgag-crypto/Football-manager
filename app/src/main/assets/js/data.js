@@ -36,6 +36,12 @@ var LEAGUE_DATA = [
 var ENG_SWAPS = [ ['ENG1', 'ENG2', 3], ['ENG2', 'ENG3', 3], ['ENG3', 'ENG4', 4] ];
 
 var NAMES = {
+  pt: { f: 'João,Diogo,Rafael,Tiago,Gonçalo,Rúben,Nuno,Ricardo,Bruno,André,Pedro,Francisco,Vasco,Rodrigo,Miguel,Fábio,Hugo,Leandro', l: 'Silva,Santos,Ferreira,Pereira,Oliveira,Costa,Rodrigues,Martins,Sousa,Fernandes,Gonçalves,Gomes,Lopes,Marques,Alves,Almeida,Ribeiro,Pinto,Carvalho,Teixeira' },
+  nl: { f: 'Daan,Sem,Lucas,Milan,Thijs,Jesse,Bram,Ruben,Stijn,Joris,Wout,Niels,Sander,Bas,Kevin,Jens,Lars,Tim,Joost,Dries', l: 'de Jong,Jansen,de Vries,van den Berg,Bakker,Visser,Smit,Meijer,Mulder,de Boer,Bos,Vos,Peters,Hendriks,Dekker,Willems,Maes,Peeters,Claes,Wouters' },
+  tr: { f: 'Emre,Burak,Mert,Can,Kerem,Arda,Yusuf,Ozan,Cenk,Hakan,Serkan,Onur,Baris,Umut,Tolga,Kaan,Efe,Oguz', l: 'Yilmaz,Kaya,Demir,Sahin,Celik,Yildiz,Ozturk,Aydin,Arslan,Dogan,Kilic,Aslan,Korkmaz,Ozdemir,Kurt,Erdogan,Polat,Tekin' },
+  nd: { f: 'Magnus,Erik,Lars,Anders,Jonas,Mikkel,Oskar,Emil,Kristian,Henrik,Sander,Mathias,Viktor,Aksel,Jesper,Rasmus,Eero,Niko', l: 'Hansen,Johansen,Olsen,Larsen,Andersen,Nielsen,Pedersen,Berg,Lindqvist,Karlsson,Nilsson,Eriksson,Holm,Dahl,Strand,Virtanen,Korhonen,Lund' },
+  sl: { f: 'Luka,Marko,Ivan,Petr,Tomas,Jakub,Filip,Nikola,Stefan,Dmytro,Andriy,Mateusz,Kamil,Bogdan,Andrei,Gergő,Ádám,Aleksandar,Davit,Arman,Elvin,Lukas,Dominik,Milan', l: 'Novak,Horvat,Kovac,Petrovic,Jovanovic,Nowak,Kowalski,Dvorak,Svoboda,Popescu,Ionescu,Nagy,Szabo,Shevchenko,Bondarenko,Kravets,Ivanov,Dimitrov,Kuznetsov,Babic,Hodzic,Beridze,Aliyev,Mammadov,Petrosyan' },
+  gr: { f: 'Giorgos,Kostas,Nikos,Dimitris,Yannis,Christos,Panagiotis,Vasilis,Stelios,Andreas,Petros,Manolis', l: 'Papadopoulos,Papadakis,Georgiou,Nikolaidis,Pappas,Konstantinou,Christodoulou,Karagiannis,Vlachos,Angelou,Ioannou,Mavros' },
   en: { f: 'Jack,Harry,Charlie,George,Oliver,James,Tom,Sam,Ben,Joe,Dan,Luke,Josh,Ryan,Callum,Lewis,Jordan,Kyle,Jamie,Liam,Connor,Mason,Reece,Alfie,Billy,Archie,Kieran,Nathan,Max,Ollie,Danny,Lee,Scott,Ashley,Mark,Jake,Tyler,Leon,Dean,Marcus',
         l: 'Smith,Jones,Taylor,Brown,Williams,Wilson,Johnson,Davies,Robinson,Wright,Thompson,Evans,Walker,White,Roberts,Green,Hall,Wood,Jackson,Clarke,Hughes,Edwards,Turner,Hill,Moore,Cooper,Ward,Morris,King,Watson,Harrison,Morgan,Baker,Shaw,Bell,Barnes,Kelly,Cole,Hart,Mills,Lowe,Fletcher,Webb,Pearce,Butler,Dixon,Holmes,Kane,Bennett,Carter' },
   es: { f: 'Pablo,Sergio,Alejandro,Javier,Dani,Carlos,Álvaro,Iker,Raúl,Marcos,Diego,Adrián,Rubén,Hugo,Mario,Jorge,Óscar,Nacho,Pedro,Gonzalo,Unai,Mikel,Borja,Fran,Isco',
