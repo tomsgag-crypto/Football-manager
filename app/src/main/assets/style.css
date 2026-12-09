@@ -202,7 +202,7 @@ button.mini { min-height: 32px; padding: 2px 10px; font-size: .9em; margin-left:
 table.ltable tr.po .pn { color: var(--yellow); }
 
 /* tactics board: small enough in portrait that the lists underneath are easy to reach; swipe on the grass to scroll */
-@media (orientation: portrait) { .board { width: min(100%, calc(50vh * 0.64)); } }
+@media (orientation: portrait) { .board { width: min(100%, calc(72vh * 0.64)); max-width: 520px; } }
 .board { touch-action: pan-y; }
 .board .tok { touch-action: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }

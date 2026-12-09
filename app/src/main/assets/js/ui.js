@@ -386,8 +386,8 @@ var UI = (function () {
       c.xi.forEach(function (id, i) {
         var s = slots[i], ro = roles[i], p = plr(id), across;
         var along = lineX[s] + (RDX[ro] || 0);
-        if (ro[0] === 'L' && ro !== 'LB' || ro === 'LB') across = 11; else if (ro[0] === 'R') across = 89;
-        else { idx[s] = (idx[s] || 0) + 1; across = cnt[s] === 1 ? 50 : (cnt[s] > 2 ? 28 : 36) + (cnt[s] > 2 ? 44 : 28) * (idx[s] - 1) / (cnt[s] - 1); }
+        if (ro[0] === 'L' && ro !== 'LB' || ro === 'LB') across = 10; else if (ro[0] === 'R') across = 90;
+        else { idx[s] = (idx[s] || 0) + 1; var lo = cnt[s] === 2 ? 31 : cnt[s] === 3 ? 25 : 14; across = cnt[s] === 1 ? 50 : lo + (100 - 2 * lo) * (idx[s] - 1) / (cnt[s] - 1); }
         var r = Math.round(G.eff(p, s, ro)); tot += r;
         board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (G.roleFit(p, ro) < 0.97 ? ' off' : ''), 'data-pid': id,
             style: '--along:' + along + '%;--across:' + across + '%' },
