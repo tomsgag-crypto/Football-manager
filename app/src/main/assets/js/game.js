@@ -459,6 +459,7 @@ var G = (function () {
         // match rating out of 10 (season average shown in the squad screen)
         var mr = res.mr && res.mr[id] != null ? res.mr[id] : clamp(6.2 + gauss() * 0.6 + (goals[id] || 0) + (side[1] ? 0.3 : side[2] ? -0.3 : 0), 4, 9.8);
         p.rs = (p.rs || 0) + mr; p.rn = (p.rn || 0) + 1;
+        p.lf = (p.lf || []).concat([Math.round(mr * 10) / 10]).slice(-5);      // form: last 5 match ratings
       });
     });
     res.ev.forEach(function (e) {

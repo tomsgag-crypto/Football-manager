@@ -293,6 +293,19 @@ var UI = (function () {
 
   var ROLE_NAME = { GK: 'GOALKEEPER', LB: 'LEFT BACK', CB: 'CENTRE BACK', RB: 'RIGHT BACK', DM: 'DEFENSIVE MIDFIELD', CM: 'CENTRAL MIDFIELD', AM: 'ATTACKING MIDFIELD',
     LM: 'LEFT MIDFIELD', RM: 'RIGHT MIDFIELD', LW: 'LEFT WING', ST: 'STRIKER', RW: 'RIGHT WING' };
+  // form: season average match rating, and the last 5 games as coloured blocks (oldest first)
+  function avgOf(p) { return p.rn ? p.rs / p.rn : null; }
+  function formBlocks(p) {
+    var lf = p.lf || [];
+    return h('span', { 'class': 'form5' }, [0, 1, 2, 3, 4].map(function (i) {
+      var v = lf[lf.length - 5 + i];
+      return h('i', { 'class': v == null ? 'none' : mrCls(v), title: v == null ? '' : v.toFixed(1) });
+    }));
+  }
+  function formLine(p) {
+    var a = avgOf(p);
+    return h('span', { 'class': 'small' }, h('br'), h('span', { 'class': 'dim' }, 'AVG '), h('span', { 'class': a != null ? mrCls(a) : 'dim' }, a != null ? a.toFixed(1) : '-'), h('span', { 'class': 'dim' }, ' FORM '), formBlocks(p));
+  }
   function fitOf(p) { return p.fit == null ? 100 : Math.round(p.fit); }
   function fitCls(f) { return f >= 85 ? 'g' : f >= 65 ? 'y' : 'r'; }
   function mrCls(v) { return v >= 7.5 ? 'g' : v >= 6.5 ? 'w' : v >= 5.8 ? 'y' : 'r'; }
@@ -379,7 +392,8 @@ var UI = (function () {
         board.appendChild(h('div', { 'class': 'tok' + (sel === id ? ' sel' : '') + (G.roleFit(p, ro) < 0.97 ? ' off' : ''), 'data-pid': id,
             style: '--along:' + along + '%;--across:' + across + '%' },
           h('span', { 'class': 'pos' + s }, ro + (G.posOf(p) !== ro ? ' (' + G.posOf(p) + ')' : '')), h('span', { 'class': 'tn' }, surname(p.n) || p.n),
-          h('span', { 'class': 'ta' }, h('b', null, r), ' ', h('i', null, p.a + 'Y'), fitOf(p) < 100 ? h('i', { 'class': fitCls(fitOf(p)) }, ' ' + fitOf(p) + '%') : null)));
+          h('span', { 'class': 'ta' }, h('b', null, r), ' ', h('i', null, p.a + 'Y'), fitOf(p) < 100 ? h('i', { 'class': fitCls(fitOf(p)) }, ' ' + fitOf(p) + '%') : null),
+          h('span', { 'class': 'tf' }, avgOf(p) != null ? h('i', { 'class': mrCls(avgOf(p)) }, avgOf(p).toFixed(1) + ' ') : null, formBlocks(p))));
       });
       info.className = 'small c';
       info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER) - WORKS FOR THE TEAM, SUBS BENCH AND RESERVES. ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
@@ -392,7 +406,7 @@ var UI = (function () {
       shown.forEach(function (id) {
         var p = plr(id), picked = c.bench.indexOf(id) >= 0;
         benchBox.appendChild(h('div', { 'class': 'item' + (sel === id ? ' sel' : ''), 'data-pid': id },
-          h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)')),
+          h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)'), formLine(p)),
           h('span', { 'class': 'small dim' }, p.a + 'Y'), h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r)));
       });
       side.innerHTML = '';
@@ -400,7 +414,7 @@ var UI = (function () {
         .sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; })
         .forEach(function (p) {
           side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
-            h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
+            h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, formLine(p)),
             h('span', { 'class': 'small dim' }, p.a + 'Y'),
             p.inj > 0 ? h('span', { 'class': 'r small' }, 'INJ') : p.ban > 0 ? h('span', { 'class': 'r small' }, 'BAN') : h('span', { 'class': 'small ' + fitCls(fitOf(p)) }, fitOf(p) + '%'), h('span', { 'class': 'num w' }, p.r),
             null));
