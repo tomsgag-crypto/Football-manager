@@ -275,7 +275,7 @@ var G = (function () {
     Object.keys(S.players).forEach(function (k) { var p = S.players[k]; p.g = 0; p.ap = 0; p.rs = 0; p.rn = 0; p.fit = 100; });
     S.offers = [];
     setupCups();
-    if (S.user != null) { setTarget(); news('The summer transfer window is open until week ' + WINDOWS[0][1] + '.'); contractReminder(); }
+    if (S.user != null) { setTarget(); news('The summer transfer window is open until week ' + WINDOWS[0][1] + '.'); windowBudget('summer'); contractReminder(); }
   }
   // Which round (if any) a league plays in a given week: rounds are spread across the 46 weeks
   function roundForWeek(lg, week) {
@@ -564,7 +564,7 @@ var G = (function () {
       S.offers = [];
       news('The transfer window has closed.');
     }
-    if (S.week + 1 === WINDOWS[1][0]) { news('The January transfer window is now open.'); contractReminder(); midSeasonGrowth(); }
+    if (S.week + 1 === WINDOWS[1][0]) { news('The January transfer window is now open.'); windowBudget('January'); contractReminder(); midSeasonGrowth(); }
     boardWeekly();
     S.week++;
     return { league: results, cups: cupResults };
@@ -1148,17 +1148,50 @@ var G = (function () {
     if (S.board.conf < 8 && S.week > 20) S.sacked = true;
     else inSeasonOffer();
   }
+  // What the board can afford: the club must be making money, and they always keep about three months' wages in the bank
+  function boardMoney() {
+    var c = userClub(), f = c.fin, wk = wageBill(c);
+    var running = f.gate + f.tv + f.prize - f.wages;                             // this season, before transfers and building work
+    var perWeek = tvPerWeek(lgOf(c)) + (c.lastGate || c.stadium * 0.8) * ticket(c) / 2 - wk;      // what a normal week brings in
+    var profitable = S.week >= 4 ? running > 0 : perWeek > 0;
+    var reserve = roundMoney(wk * 12), spare = Math.max(0, roundMoney(c.cash - c.budget - reserve));
+    return { profitable: profitable, running: running, perWeek: perWeek, reserve: reserve, spare: spare };
+  }
+  // At the start of each window the board hand over a budget from whatever the club can afford
+  function windowBudget(which) {
+    if (S.user == null) return;
+    var c = userClub(), m = boardMoney();
+    if (which === 'summer') {
+      // the summer budget is set at the end of each season; a profitable club adds some spare cash on top
+      var extra = m.profitable || c.cash > c.budget + m.reserve ? roundMoney(m.spare * 0.5) : 0;
+      c.budget += extra;
+      news('SUMMER TRANSFER BUDGET: ' + money(c.budget) + (extra ? ' (including ' + money(extra) + ' of spare cash).' : '.'));
+      return;
+    }
+    if (!m.profitable) { news('JANUARY TRANSFER BUDGET: the club is losing money, so the board have no new money for you. You have ' + money(c.budget) + ' left.'); return; }
+    var add = roundMoney(m.spare * clamp(0.35 + S.board.conf / 200, 0.35, 0.85));
+    c.budget += add;
+    news('JANUARY TRANSFER BUDGET: the board have added ' + money(add) + ' from the club\'s profits. You now have ' + money(c.budget) + ' to spend.');
+  }
   function askBoard(kind) {
-    var c = userClub(), b = S.board;
+    var c = userClub(), b = S.board, m = boardMoney();
     var weeksSince = (S.season - (b.askS || 0)) * 46 + S.week - (b.askW || -99);
-    if (weeksSince < 10) return { ok: false, msg: 'THE CHAIRMAN SAYS: "YOU ONLY ASKED ' + weeksSince + ' WEEKS AGO. COME BACK LATER."' };
+    if (weeksSince < 4) return { ok: false, msg: 'THE CHAIRMAN SAYS: "YOU ONLY ASKED ' + weeksSince + ' WEEK' + (weeksSince === 1 ? '' : 'S') + ' AGO. GIVE IT A MONTH."' };
+    if (!m.profitable) { b.askS = S.season; b.askW = S.week; return { ok: false, msg: 'THE CHAIRMAN SAYS: "WE\'RE LOSING MONEY. THERE\'S NOTHING SPARE UNTIL THE BOOKS BALANCE."' }; }
+    if (m.spare < 250000) { b.askS = S.season; b.askW = S.week; return { ok: false, msg: 'THE CHAIRMAN SAYS: "WE\'RE MAKING MONEY, BUT WE HAVE TO KEEP ' + money(m.reserve) + ' TO COVER THREE MONTHS OF WAGES. THERE\'S NOTHING LEFT OVER YET."' }; }
+    if (b.conf < 25) { b.askS = S.season; b.askW = S.week; return { ok: false, msg: 'THE CHAIRMAN SAYS: "GET SOME RESULTS FIRST AND WE\'LL TALK."' }; }
     b.askS = S.season; b.askW = S.week;
-    if (b.conf < 40) return { ok: false, msg: 'THE CHAIRMAN SAYS: "NOT UNTIL RESULTS IMPROVE."' };
-    if (Math.random() > b.conf / 100) return { ok: false, msg: 'THE CHAIRMAN SAYS: "THE MONEY ISN\'T THERE RIGHT NOW. ASK AGAIN IN A FEW WEEKS."' };
-    var amt = roundMoney(1e6 * Math.pow(1.178, c.str - 60) * rand(0.3, 0.6) * (b.conf / 60));
-    if (kind === 'stadium') { c.cash += amt; c.fin.other += amt; } else { c.budget += amt; c.cash += amt; c.fin.other += amt; }
-    news('The board put ' + money(amt) + ' into the club for ' + (kind === 'stadium' ? 'the stadium.' : 'new signings.'));
-    return { ok: true, msg: 'THE CHAIRMAN SAYS: "HERE\'S ' + money(amt) + ' FOR ' + (kind === 'stadium' ? 'THE GROUND' : 'NEW PLAYERS') + '. DON\'T WASTE IT."' };
+    // the happier they are, the more of the spare cash they release
+    var share = clamp(0.4 + b.conf / 160, 0.4, 1), amt = roundMoney(m.spare * share);
+    if (kind === 'stadium') {
+      // a profitable club's owners will match it with their own money for the ground
+      amt = roundMoney(amt * 0.5); c.cash += amt; c.fin.other += amt;
+      news('The owners have put ' + money(amt) + ' into the club for stadium work.');
+      return { ok: true, msg: 'THE CHAIRMAN SAYS: "WE\'RE DOING WELL, SO THE OWNERS WILL PUT IN ' + money(amt) + ' FOR THE GROUND."' };
+    }
+    c.budget += amt;
+    news('The board have added ' + money(amt) + ' from the club\'s profits to your transfer budget.');
+    return { ok: true, msg: 'THE CHAIRMAN SAYS: "WE\'RE IN THE BLACK, SO HERE\'S ' + money(amt) + ' MORE FOR PLAYERS. WE\'RE KEEPING ' + money(m.reserve) + ' BACK FOR WAGES."' };
   }
   // Clubs offering the user a job (after a sacking: smaller clubs; after a good season: bigger ones)
   function jobOffers(bigger) {
@@ -1329,7 +1362,7 @@ var G = (function () {
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
-    askBoard: askBoard, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
+    askBoard: askBoard, boardMoney: boardMoney, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
     news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
     chooseClub: function (id) {
       S.user = id; S.board = { conf: 60, target: null };

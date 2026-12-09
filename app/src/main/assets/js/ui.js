@@ -1103,6 +1103,11 @@ var UI = (function () {
         h('div', { 'class': 'meter' }, h('div', { style: 'width:' + w + '%;background:' + (w >= 55 ? 'var(--green)' : w >= 35 ? 'var(--yellow)' : 'var(--red)') })),
         row('THIS SEASON\'S TARGET', b.target ? b.target.text : '-', 'y'), row('POSITION NOW', lg.table[c.id].p ? ord(pos) + ' (NEED ' + (b.target ? ord(b.target.pos) + ' OR BETTER' : '-') + ')' : '-'),
         h('p', { 'class': 'small' }, b.conf < 25 ? 'THE CHAIRMAN IS LOSING PATIENCE. IF CONFIDENCE HITS ZERO YOU WILL BE SACKED.' : 'KEEP WINNING AND THE BOARD WILL BACK YOU WITH MONEY.')),
+      (function () { var bm = G.boardMoney(); return h('div', { 'class': 'box' }, h('h2', null, 'MONEY'),
+        row('MAKING MONEY THIS SEASON?', bm.profitable ? 'YES' : 'NO', bm.profitable ? 'g' : 'r'),
+        row('KEPT BACK FOR WAGES (12 WEEKS)', money(bm.reserve)),
+        row('SPARE CASH', money(bm.spare), bm.spare > 0 ? 'g' : 'dim'),
+        h('p', { 'class': 'small' }, bm.profitable ? (bm.spare > 0 ? 'THE BOARD WILL RELEASE SOME OF THE SPARE CASH IF YOU ASK - MORE THE HAPPIER THEY ARE. YOU CAN ASK ONCE A MONTH.' : 'NOTHING SPARE YET: THE BANK BALANCE (LESS YOUR TRANSFER BUDGET) NEEDS TO BE MORE THAN THE WAGE RESERVE.') : 'THE CLUB IS LOSING MONEY, SO THE BOARD WON\'T RELEASE ANY.')); })(),
       h('div', { 'class': 'row-btns' }, btn('ASK FOR TRANSFER FUNDS', function () { var r = G.askBoard('players'); msg.style.display = ''; msg.textContent = r.msg; autosave(); }),
         btn('ASK FOR STADIUM MONEY', function () { var r = G.askBoard('stadium'); msg.style.display = ''; msg.textContent = r.msg; autosave(); })), msg);
   };
