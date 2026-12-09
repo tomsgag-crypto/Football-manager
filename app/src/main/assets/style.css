@@ -207,9 +207,11 @@ table.ltable tr.po .pn { color: var(--yellow); }
 .board .tok { touch-action: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chips.wrap button { flex: 1 1 auto; }
-.form5 { display: inline-flex; gap: 2px; vertical-align: middle; }
-.form5 i { display: inline-block; width: 7px; height: 9px; background: var(--dark); }
-.form5 i.g { background: var(--green); } .form5 i.w { background: #ffffff; } .form5 i.y { background: var(--yellow); } .form5 i.r { background: var(--red); }
+.form5 { display: inline-flex; gap: 6px; vertical-align: baseline; }
+.form5 i { font-style: normal; color: var(--text); opacity: .5; }
+.form5 i.g, .form5 i.w, .form5 i.y, .form5 i.r { opacity: 1; }
+.form5 i.g { color: var(--green); } .form5 i.w { color: #ffffff; } .form5 i.y { color: var(--yellow); } .form5 i.r { color: var(--red); }
 .tok .tf { display: block; font-size: .85em; line-height: 1.1; }
 .tok .tf i { font-style: normal; }
 .tok .tf i.g { color: var(--green); } .tok .tf i.w { color: #fff; } .tok .tf i.y { color: var(--yellow); } .tok .tf i.r { color: var(--red); }
+.item .grow .fl { font-size: .8em; }

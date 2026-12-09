@@ -297,14 +297,15 @@ var UI = (function () {
   function avgOf(p) { return p.rn ? p.rs / p.rn : null; }
   function formBlocks(p) {
     var lf = p.lf || [];
+    // the actual ratings, oldest first, e.g. 6 7 8 6 7
     return h('span', { 'class': 'form5' }, [0, 1, 2, 3, 4].map(function (i) {
       var v = lf[lf.length - 5 + i];
-      return h('i', { 'class': v == null ? 'none' : mrCls(v), title: v == null ? '' : v.toFixed(1) });
+      return h('i', { 'class': v == null ? 'none' : mrCls(v) }, v == null ? '-' : String(Math.round(v)));
     }));
   }
   function formLine(p) {
     var a = avgOf(p);
-    return h('span', { 'class': 'small' }, h('br'), h('span', { 'class': 'dim' }, 'AVG '), h('span', { 'class': a != null ? mrCls(a) : 'dim' }, a != null ? a.toFixed(1) : '-'), h('span', { 'class': 'dim' }, ' FORM '), formBlocks(p));
+    return h('span', { 'class': 'small fl' }, h('br'), h('span', { 'class': 'dim' }, 'AVG '), h('span', { 'class': a != null ? mrCls(a) : 'dim' }, a != null ? a.toFixed(1) : '-'), h('span', { 'class': 'dim' }, ' · '), formBlocks(p));
   }
   function fitOf(p) { return p.fit == null ? 100 : Math.round(p.fit); }
   function fitCls(f) { return f >= 85 ? 'g' : f >= 65 ? 'y' : 'r'; }
@@ -1040,7 +1041,8 @@ var UI = (function () {
     var maxP = f.price === 'budget' ? me.budget : f.price === 'any' ? Infinity : +f.price;
     add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); })),
       h('div', { 'class': 'filters' },
-        pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [250e3, '£250K'], [500e3, '£500K'], [1e6, '£1M'], [2.5e6, '£2.5M'], [5e6, '£5M'], [10e6, '£10M'], [20e6, '£20M'], [35e6, '£35M'], [50e6, '£50M'], [75e6, '£75M'], [100e6, '£100M']]),
+        pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [100e3, '£100K'], [250e3, '£250K'], [500e3, '£500K'], [750e3, '£750K']]
+          .concat((function () { var o = [], top = Math.ceil(G.maxFee() / 1e6); for (var v = 1; v <= top; v++) o.push([v * 1e6, '£' + v + 'M']); return o; })())),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'OVERALL FROM - TO'), h('div', { 'class': 'pair' },
           pick('', 'minR', [[0, 'ANY']].concat(range(40, 95, 5)), true), pick('', 'maxR', [[0, 'ANY']].concat(range(45, 99, 5)), true))),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'AGE FROM - TO'), h('div', { 'class': 'pair' },
