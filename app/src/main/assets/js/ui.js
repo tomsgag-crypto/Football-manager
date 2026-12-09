@@ -185,6 +185,11 @@ var UI = (function () {
       left.appendChild(h('div', { 'class': 'box small' }, h('span', { 'class': 'dim' }, 'TRANSFER WINDOW SHUT · '),
         h('span', { 'class': 'y' }, (nw ? 'JANUARY' : 'SUMMER') + ' WINDOW OPENS IN ' + wk + (wk === 1 ? ' WEEK' : ' WEEKS'))));
     }
+    if (S.jobOffer && S.jobOffer.until >= S.week) {
+      var jc = club(S.jobOffer.club);
+      left.appendChild(h('div', { 'class': 'box tapbox', style: 'border-color:var(--yellow)', onclick: function () { go('jobOffer'); } },
+        h('span', { 'class': 'y' }, 'JOB OFFER! '), jc.name + ' (' + G.lgOf(jc).name + ') WANT YOU AS MANAGER · TAP TO VIEW ►'));
+    }
     var exp = G.expiring(c);
     if (exp.length && !G.seasonOver()) left.appendChild(h('div', { 'class': 'box small', style: 'border-color:var(--orange)', onclick: function () { go('squad'); } },
       h('span', { 'class': 'o' }, exp.length + ' CONTRACT' + (exp.length > 1 ? 'S' : '') + ' ENDING THIS SEASON ►'), h('div', null, exp.slice(0, 4).map(function (p) { return p.n; }).join(', '))));
@@ -291,11 +296,24 @@ var UI = (function () {
   function fitOf(p) { return p.fit == null ? 100 : Math.round(p.fit); }
   function fitCls(f) { return f >= 85 ? 'g' : f >= 65 ? 'y' : 'r'; }
   function mrCls(v) { return v >= 7.5 ? 'g' : v >= 6.5 ? 'w' : v >= 5.8 ? 'y' : 'r'; }
-  var MENT_OPTS = [[-1, 'DEFEND'], [0, 'BALANCED'], [1, 'ATTACK']], PASS_OPTS = [['short', 'POSSESSION'], ['mixed', 'MIXED'], ['long', 'LONG BALL']];
-  function tacticChips(ment, pass, set) {
+  var MENT_OPTS = [[-1, 'DEFEND'], [0, 'BALANCED'], [1, 'ATTACK']], PASS_OPTS = [['short', 'POSSESSION'], ['mixed', 'MIXED'], ['long', 'LONG BALL'], ['counter', 'COUNTER']];
+  var PRESS_OPTS = [['low', 'LOW BLOCK'], ['mid', 'MID BLOCK'], ['high', 'HIGH PRESS']];
+  var TACTIC_HELP = {
+    ment: { '-1': 'DEFEND: SIT DEEP, HARDER TO SCORE AGAINST, FEWER CHANCES.', '0': 'BALANCED: NO RISKS EITHER WAY.', '1': 'ATTACK: MORE MEN FORWARD, MORE GOALS BOTH ENDS, MORE TIRING.' },
+    pass: { short: 'POSSESSION: SAFE SHORT PASSES, KEEP THE BALL.', mixed: 'MIXED: A BIT OF EVERYTHING.', long: 'LONG BALL: QUICK BALLS FORWARD, SUITS FAST STRIKERS.',
+      counter: 'COUNTER: WIN IT BACK AND BREAK FAST INTO SPACE - DEADLY AGAINST TEAMS THAT PUSH UP.' },
+    press: { low: 'LOW BLOCK: EVERYONE BEHIND THE BALL. HARD TO BREAK DOWN, BUT THEY HAVE THE BALL MORE. LESS TIRING.',
+      mid: 'MID BLOCK: PRESS IN MIDFIELD, NORMAL SHAPE.', high: 'HIGH PRESS: HUNT THE BALL IN THEIR HALF. WIN IT HIGH UP, BUT A BALL OVER THE TOP CAN CATCH YOU OUT. VERY TIRING, MORE FOULS.' }
+  };
+  function tacticChips(ment, pass, set, press) {
     return h('div', null,
-      h('div', { 'class': 'chips' }, MENT_OPTS.map(function (o) { return btn(o[1], function () { set(o[0], null); }, o[0] === ment ? 'on' : 'alt'); })),
-      h('div', { 'class': 'chips' }, PASS_OPTS.map(function (o) { return btn(o[1], function () { set(null, o[0]); }, o[0] === pass ? 'on' : 'alt'); })));
+      h('div', { 'class': 'small c' }, 'MENTALITY'),
+      h('div', { 'class': 'chips wrap' }, MENT_OPTS.map(function (o) { return btn(o[1], function () { set(o[0], null, null); }, o[0] === ment ? 'on' : 'alt'); })),
+      h('div', { 'class': 'small c' }, 'IN POSSESSION'),
+      h('div', { 'class': 'chips wrap' }, PASS_OPTS.map(function (o) { return btn(o[1], function () { set(null, o[0], null); }, o[0] === pass ? 'on' : 'alt'); })),
+      h('div', { 'class': 'small c' }, 'OUT OF POSSESSION'),
+      h('div', { 'class': 'chips wrap' }, PRESS_OPTS.map(function (o) { return btn(o[1], function () { set(null, null, o[0]); }, o[0] === (press || 'mid') ? 'on' : 'alt'); })),
+      h('div', { 'class': 'small dim' }, TACTIC_HELP.ment[ment] + ' ' + TACTIC_HELP.pass[pass] + ' ' + TACTIC_HELP.press[press || 'mid']));
   }
   // ---------- tactics board: drag (or tap) players into position ----------
   SCREENS.tactics = function () {
@@ -345,9 +363,7 @@ var UI = (function () {
         chips.appendChild(btn(f, function () { c.formation = f; c.xi = fitToSlots(c.xi); autosave(); draw(); }, f === c.formation ? 'on' : 'alt'));
       });
       style.innerHTML = '';
-      style.appendChild(tacticChips(c.ment || 0, c.pass || 'mixed', function (mt, ps) { if (mt != null) c.ment = mt; if (ps) c.pass = ps; autosave(); draw(); }));
-      style.appendChild(h('div', { 'class': 'small dim c' }, ({ '-1': 'DEFEND: SIT DEEP, HARDER TO SCORE AGAINST, FEWER CHANCES.', '0': 'BALANCED: NO RISKS EITHER WAY.', '1': 'ATTACK: MORE SHOTS AND GOALS, BUT LEAKIER AND MORE TIRING.' })[c.ment || 0] + ' ' +
-        ({ short: 'POSSESSION: SAFE SHORT PASSES.', mixed: 'MIXED: A BIT OF EVERYTHING.', long: 'LONG BALL: QUICK BALLS FORWARD, SUITS FAST STRIKERS.' })[c.pass || 'mixed']));
+      style.appendChild(tacticChips(c.ment || 0, c.pass || 'mixed', function (mt, ps, pr) { if (mt != null) c.ment = mt; if (ps) c.pass = ps; if (pr) c.press = pr; autosave(); draw(); }, c.press || 'mid'));
       var slots = G.slotList(c.formation), roles = G.roleList(c.formation), lineX = { G: 9, D: 28, M: 51, F: 75 }, cnt = {}, idx = {};
       var RDX = { DM: -8, AM: 9, LM: 4, RM: 4, LW: -3, RW: -3 };
       slots.forEach(function (s, i) { if ('LR'.indexOf(roles[i][0]) < 0) cnt[s] = (cnt[s] || 0) + 1; });
@@ -514,8 +530,9 @@ var UI = (function () {
       if (portrait) { u = Math.min(W / 68, Hh / 104); ox = (W - 64 * u) / 2; oy = (Hh - 100 * u) / 2; }
       else { u = Math.min(W / 104, Hh / 68); ox = (W - 100 * u) / 2; oy = (Hh - 64 * u) / 2; }
     }
-    function S(x, y) { return portrait ? [ox + y * u, oy + (100 - x) * u] : [ox + x * u, oy + y * u]; }
-    function toPitch(sx, sy) { return portrait ? { x: 100 - (sy - oy) / u, y: (sx - ox) / u } : { x: (sx - ox) / u, y: (sy - oy) / u }; }
+    // second half: the teams change ends, so the picture is turned round
+    function S(x, y) { if (m.half === 2) { x = 100 - x; y = 64 - y; } return portrait ? [ox + y * u, oy + (100 - x) * u] : [ox + x * u, oy + y * u]; }
+    function toPitch(sx, sy) { var q = portrait ? { x: 100 - (sy - oy) / u, y: (sx - ox) / u } : { x: (sx - ox) / u, y: (sy - oy) / u }; if (m.half === 2) { q.x = 100 - q.x; q.y = 64 - q.y; } return q; }
     function rect(x1, y1, x2, y2, fill) {
       var a = S(x1, y1), b = S(x2, y2);
       if (fill) ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
@@ -624,7 +641,11 @@ var UI = (function () {
         banner = { text: out.og != null ? 'OWN GOAL!' : 'GOAL!', col: '#ffff77', until: t + dur + 1600 }; holdUntil = t + dur + 1600;
         if (!dur) goalFx();
       }
-      if (m.action === m.htAt) { banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1800 }; holdUntil = t + 1800; }
+      if (m.action === m.htAt) {
+        banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1200 }; holdUntil = t + 1200;
+        dp = {}; lines = []; flight = null;          // the teams line up again at the other ends
+        halfTime = true; setTimeout(function () { if (!finished && !m.done) openPanel(null); }, 900);
+      }
       if ((m.action === 81 && m.add1) || (m.htAt != null && m.action === m.htAt + 81 && m.add2)) { var ad = m.action === 81 ? m.add1 : m.add2; banner = { text: '+' + ad, sub: 'MINUTES ADDED', col: '#77dd77', until: t + 1200 }; holdUntil = t + 1200; }
       if (!cs) refresh();
       if (m.userRed != null) {
@@ -712,16 +733,24 @@ var UI = (function () {
 
     // ---- subs panel ----
     var selOut = null, selIn = null;
+    var halfTime = false;
     function openPanel(outId, msg) { if (finished) return; paused = true; selOut = outId; selIn = null; drawPanel(msg); panel.style.display = 'flex'; }
+    function resume() { panel.style.display = 'none'; paused = false; halfTime = false; last = performance.now(); }
     function drawPanel(msg) {
       panel.innerHTML = '';
       var canSub = ut.subsLeft > 0 && selOut != null && selIn != null;
-      panel.appendChild(h('div', { 'class': 'bar' }, h('h2', null, 'SUBS LEFT: ' + ut.subsLeft), h('span', { 'class': 'small c' }, m.minute() + "'")));
+      if (halfTime) {
+        panel.appendChild(h('div', { 'class': 'bar' }, h('h2', { 'class': 'c' }, 'HALF TIME'), h('span', { 'class': 'y' }, H.club.name + ' ' + m.score[0] + '-' + m.score[1] + ' ' + A.club.name)));
+        var hs = h('div', { 'class': 'mstats full' }); drawStats(hs, m.stats(), KIT); panel.appendChild(hs);
+        var evs = m.ev.filter(function (e) { return e.type !== 'pen'; });
+        if (evs.length) panel.appendChild(eventList(evs, H.club, A.club));
+        panel.appendChild(h('div', { 'class': 'c small' }, 'MAKE CHANGES FOR THE SECOND HALF (SUBS LEFT: ' + ut.subsLeft + ')'));
+      } else panel.appendChild(h('div', { 'class': 'bar' }, h('h2', null, 'SUBS LEFT: ' + ut.subsLeft), h('span', { 'class': 'small c' }, m.minute() + "'")));
       if (msg) panel.appendChild(h('div', { 'class': 'r' }, msg));
       panel.appendChild(h('div', { 'class': 'chips' }, Object.keys(G.FORMATIONS).map(function (f) {
         return btn(f, function () { m.setFormation(ut, f); drawPanel(); }, f === ut.formation ? 'on' : 'alt');
       })));
-      panel.appendChild(tacticChips(ut.ment, ut.pass, function (mt, ps) { m.setTactics(ut, mt, ps); refresh(); drawPanel(); }));
+      panel.appendChild(tacticChips(ut.ment, ut.pass, function (mt, ps, pr) { m.setTactics(ut, mt, ps, pr); refresh(); drawPanel(); }, ut.press));
       var cols = h('div', { 'class': 'split' });
       var onL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'ON THE PITCH: TAP ONE, THEN A SUB TO BRING ON OR ANOTHER PLAYER TO SWAP POSITIONS'),
         h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'MATCH')));
@@ -749,7 +778,7 @@ var UI = (function () {
       cols.appendChild(onL); cols.appendChild(benchL); panel.appendChild(cols);
       panel.appendChild(h('div', { 'class': 'row-btns' },
         btn('MAKE SUB', function () { if (m.sub(ut, selOut, selIn)) { selOut = selIn = null; refresh(); drawPanel(); } }, 'go', !canSub),
-        btn('RESUME ►', function () { panel.style.display = 'none'; paused = false; last = performance.now(); })));
+        btn(halfTime ? 'KICK OFF 2ND HALF ►' : 'RESUME ►', resume)));
     }
     cv.addEventListener('pointerdown', function (e) {
       if (cs) { endCut(performance.now()); return; }
@@ -1153,6 +1182,21 @@ var UI = (function () {
     if (!S.history.length) add(h('p', { 'class': 'dim' }, 'YOUR FIRST SEASON IS UNDER WAY.'));
   };
 
+  // ---------- a club wants you mid-season ----------
+  SCREENS.jobOffer = function () {
+    var S = G.S, o = S.jobOffer;
+    if (!o) { add(topbar('JOB OFFER'), h('p', null, 'THE OFFER HAS GONE.')); return; }
+    var c = club(o.club), lg = G.lgOf(c), pos = G.sortedTable(lg).indexOf(c.id) + 1, me = G.userClub();
+    add(topbar('JOB OFFER'),
+      h('h1', null, c.name),
+      h('div', { 'class': 'box' }, row('LEAGUE', lg.name), row('POSITION', ord(pos)), row('RATING', stars(c.str)), row('SQUAD AVERAGE', Math.round(G.strength(c))),
+        row('TRANSFER BUDGET', money(c.budget)), row('STADIUM', c.stadium.toLocaleString('en-GB') + ' SEATS'), row('OFFER OPEN UNTIL', 'WEEK ' + o.until)),
+      h('p', { 'class': 'small dim' }, 'IF YOU GO, YOU LEAVE ' + me.name + ' STRAIGHT AWAY AND TAKE OVER ' + c.name + "'S SEASON WHERE IT IS."),
+      h('div', { 'class': 'row-btns' },
+        btn('ACCEPT', function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'TAP AGAIN TO GO'; return; } G.takeJob(o.club); autosave(); reset('hub'); }, 'go'),
+        btn('TURN IT DOWN', function () { S.jobOffer = null; G.S.news.unshift({ s: S.season, w: S.week, t: 'You turned down ' + c.name + '. The board are pleased you are staying.' }); S.board.conf = Math.min(100, S.board.conf + 3); autosave(); back(); }, 'alt')));
+  };
+
   // ---------- sacked ----------
   SCREENS.sacked = function () {
     var offers = G.S.sackOffers || (G.S.sackOffers = G.jobOffers(false));
@@ -1161,9 +1205,11 @@ var UI = (function () {
       h('h2', null, 'JOB OFFERS'),
       h('div', { 'class': 'list' }, offers.map(function (cid) {
         var c = club(cid);
-        return h('div', { 'class': 'item', onclick: function () { G.S.sackOffers = null; G.takeJob(cid); autosave(); reset('hub'); } },
+        return h('div', { 'class': 'item', onclick: function () { G.S.sackOffers = null; G.S.sackRerolled = false; G.takeJob(cid); autosave(); reset('hub'); } },
           h('span', { 'class': 'grow' }, c.name, h('br'), h('span', { 'class': 'small dim' }, G.lgOf(c).name)), h('span', { 'class': 'y' }, stars(c.str)));
       })),
+      h('p', { 'class': 'small dim' }, 'TAP A CLUB TO TAKE THE JOB AND CARRY ON YOUR CAREER.'),
+      G.S.sackRerolled ? null : btn('WAIT FOR OTHER OFFERS', function () { G.S.sackRerolled = true; G.S.sackOffers = G.jobOffers(false); replace('sacked'); }, 'alt'),
       btn('GIVE UP AND RETIRE', function () { G.S.sackOffers = null; reset('title'); }, 'alt'));
   };
 

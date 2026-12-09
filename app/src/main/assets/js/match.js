@@ -3,7 +3,8 @@
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
 var K = { goal: 0.077, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
-var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL' };
+var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL', counter: 'COUNTER' };
+var PRESSING = { low: 'LOW BLOCK', mid: 'MID BLOCK', high: 'HIGH PRESS' };
 
 function LiveMatch(hId, aId, userId) {
   var S = G.S, self = this;
@@ -26,7 +27,8 @@ function LiveMatch(hId, aId, userId) {
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
       subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user, yel: {}, reds: 0, sentOff: {},
       ment: user ? (c.ment || 0) : (gap > 4 ? 1 : gap < -4 ? -1 : 0),
-      pass: user ? (c.pass || 'mixed') : ['mixed', 'mixed', 'short', 'long'][Math.floor(Math.random() * 4)] };
+      pass: user ? (c.pass || 'mixed') : gap < -6 && Math.random() < 0.5 ? 'counter' : ['mixed', 'mixed', 'short', 'long'][Math.floor(Math.random() * 4)],
+      press: user ? (c.press || 'mid') : gap > 4 && Math.random() < 0.6 ? 'high' : gap < -6 && Math.random() < 0.6 ? 'low' : 'mid' };
     xi.forEach(function (id) { self.enter(t, id); });
     self.assign(t, !!c.xi && xi.length === 11);
     return t;
@@ -51,8 +53,8 @@ LiveMatch.prototype = {
   addTime: function (half) {
     var self = this, from = half === 1 ? 0 : 46;
     var stops = this.ev.filter(function (e) { var mm = typeof e.m === 'number' ? e.m : parseInt(e.m, 10); return half === 1 ? mm <= 45 && String(e.m).indexOf('90') !== 0 : mm >= from; }).length + (half === 2 ? (6 - this.teams[0].subsLeft - this.teams[1].subsLeft) : 0);
-    var mins = half === 1 ? 1 + Math.floor(Math.random() * 2) + Math.min(3, Math.floor(stops / 2)) : 3 + Math.floor(Math.random() * 3) + Math.min(5, Math.floor(stops / 2));
-    return mins;
+    var mins = half === 1 ? 1 + Math.floor(Math.random() * 2) + Math.min(2, Math.floor(stops / 3)) : 2 + Math.floor(Math.random() * 3) + Math.min(3, Math.floor(stops / 3));
+    return Math.min(half === 1 ? 4 : 6, mins);
   },
   enter: function (t, id) {
     var p = this.P(id);
@@ -100,7 +102,7 @@ LiveMatch.prototype = {
   },
   // Fitness right now: drains as he plays (faster when attacking, and for older legs)
   fit: function (t, id) {
-    var p = this.P(id), per = (p.p === 'G' ? 0.08 : p.a > 30 ? 0.22 : 0.19) * (1 + t.ment * 0.15);
+    var p = this.P(id), per = (p.p === 'G' ? 0.08 : p.a > 30 ? 0.22 : 0.19) * (1 + t.ment * 0.15) * (t.press === 'high' ? 1.2 : t.press === 'low' ? 0.9 : 1);
     return Math.max(0, (t.fit0[id] == null ? 100 : t.fit0[id]) - per * (this.action - (t.start[id] || 0)));
   },
   // A player's working rating right now: ability in his slot, scaled by fitness, halved if injured
@@ -158,7 +160,12 @@ LiveMatch.prototype = {
           run = sl === 'F' ? 6 + 12 * deep : sl === 'M' ? 2 + (ro === 'AM' ? 12 : ro === 'DM' ? 2 : 8) * deep : (ro === 'LB' || ro === 'RB') ? 10 * deep : 0;
           if (id === t.runner && deep > 0.3) run += 14 * deep;                                // the late run
           run *= 1 + 0.4 * t.ment;
-        } else if (!gk) run = -(sl === 'F' ? 2 : sl === 'M' ? 6 : 3) * back;                // get back and defend
+          if (t.counterLeft > 0 && (sl === 'F' || sl === 'M')) run += 8;                       // break forward on the counter
+        } else if (!gk) {
+          run = -(sl === 'F' ? 2 : sl === 'M' ? 6 : 3) * back;                              // get back and defend
+          if (t.press === 'low') run -= sl === 'F' ? 6 : sl === 'M' ? 9 : 6;                 // everyone behind the ball
+          if (t.press === 'high') { var theirHalf = (t.side ? b.x < 50 : b.x > 50); if (theirHalf) run += sl === 'F' ? 10 : sl === 'M' ? 8 : 5; }
+        }
         var x = base.x + (gk ? shift * 0.08 : shift) + dir * run;
         var y = base.y + (gk ? (b.y - 32) * 0.15 : (b.y - base.y) * 0.18);
         if (ours && (sl === 'F' || id === t.runner) && deep > 0.4) y += (32 - y) * 0.4;     // attack the middle of the box
@@ -184,14 +191,18 @@ LiveMatch.prototype = {
     var prog = this.progress(att, b.x), carrier = b.carrier;
     var from = { x: b.x, y: b.y }, m = this.minute();
     this.st[att.side].poss++;
+    if (this.lastTeam !== att.side) { this.lastTeam = att.side; att.counterLeft = att.pass === 'counter' ? 3 : 0; }
+    var counter = att.counterLeft > 0; if (counter) att.counterLeft--;
     var paceBoost = (G.skill(this.P(carrier), 'pc') - this.P(carrier).r) / 300;
     // tactics: attacking sides shoot earlier and more often; defensive sides rarely commit men forward
     var shotTry = K.shot + att.ment * 0.04 + (att.pass === 'long' ? 0.03 : att.pass === 'short' ? -0.03 : 0);
     var inBox = prog > 0.84 && Math.abs(b.y - 32) < 20, slot = att.slots[att.on.indexOf(carrier)];
-    var wantShot = inBox ? Math.random() < shotTry * 1.6 + (prog - 0.84) * 3 + paceBoost
+    var wantShot = inBox ? Math.random() < (shotTry * 1.6 + (prog - 0.84) * 3 + paceBoost) * (def.press === 'low' ? 0.8 : 1)
       : prog > 0.7 && Math.random() < 0.06 + att.ment * 0.015 + (G.skill(this.P(carrier), 'sh') - 70) / 1200;
     var dribEdge = (G.skill(this.P(carrier), 'pc') + G.skill(this.P(carrier), 'at')) / 2 - this.P(carrier).r;
-    var wantDribble = !wantShot && slot !== 'G' && Math.random() < 0.2 + dribEdge / 60 + (slot === 'F' ? 0.12 : slot === 'M' ? 0.05 : -0.1) + (prog > 0.55 && !inBox ? 0.1 : 0) + att.ment * 0.06;
+    var wantDribble = !wantShot && slot !== 'G' && Math.random() < 0.2 + dribEdge / 60 + (slot === 'F' ? 0.12 : slot === 'M' ? 0.05 : -0.1) + (prog > 0.55 && !inBox ? 0.1 : 0) + att.ment * 0.06 + (counter ? 0.05 : 0);
+    // pressing: how hard the other side closes us down here
+    var press = def.press === 'high' ? (prog < 0.5 ? 1.5 : 1.05) : def.press === 'low' ? (prog < 0.6 ? 0.65 : 1.12) : 1;
 
     var la = this.lastAct; this.lastAct = null;
     // a cross just arrived in the box: get a shot away first time
@@ -202,15 +213,15 @@ LiveMatch.prototype = {
       out = this.doSetPiece(att, def, from, m);
     } else if (wantDribble) {
       // Run with the ball: pace and flair v the tackling of the nearest defenders
-      var dir = att.side ? -1 : 1, len = 5 + Math.random() * 7 + Math.max(0, dribEdge) / 5;
+      var dir = att.side ? -1 : 1, len = (5 + Math.random() * 7 + Math.max(0, dribEdge) / 5) * (counter ? 1.3 : 1);
       var nx = Math.max(2, Math.min(98, b.x + dir * len)), ny = b.y + (prog > 0.65 ? (32 - b.y) * 0.4 : 0) + (Math.random() - 0.5) * 8;
       ny = Math.max(3, Math.min(61, ny));
       var tk = (this.teamEdge(def, 'tk', true) - this.edge(att, carrier, 'pc') * 0.6 - this.edge(att, carrier, 'at') * 0.4) / 30;
-      var pTk = Math.min(0.6, K.tk * Math.exp((sD - sA) / K.is + tk) * (prog > 0.7 ? 1.25 : 1) * (def.ment === -1 ? 1.15 : def.ment === 1 ? 0.9 : 1));
+      var pTk = Math.min(0.6, K.tk * Math.exp((sD - sA) / K.is + tk) * (prog > 0.7 ? 1.25 : 1) * (def.ment === -1 ? 1.15 : def.ment === 1 ? 0.9 : 1) * press * (counter ? 0.8 : 1));
       var nearest = null, nd = 1e9;
       def.on.forEach(function (id, i) { if (def.slots[i] === 'G' || def.injured[id]) return; var q = def.pos[id], d = Math.hypot(q.x - nx, q.y - ny); if (d < nd) { nd = d; nearest = id; } });
       var boxAt = this.progress(att, nx) > 0.84 && Math.abs(ny - 32) < 20;
-      var pFoul = K.foul * (def.ment === -1 ? 1.2 : 1) * (boxAt ? K.boxFoul : prog > 0.6 ? 1.3 : 1);
+      var pFoul = K.foul * (def.ment === -1 ? 1.2 : 1) * (boxAt ? K.boxFoul : prog > 0.6 ? 1.3 : 1) * (def.press === 'high' ? 1.2 : 1);
       if (nearest != null && Math.random() < pFoul) {
         out = this.foul(att, def, carrier, nearest, (b.x + nx) / 2 + dir * len * 0.3, ny, m, from);
       } else if (nearest != null && Math.random() < pTk) {
@@ -242,11 +253,11 @@ LiveMatch.prototype = {
         from = { x: tx, y: ty };
         this.say(m, this.short(carrier) + (type === 'long' ? ' LAYS IT BACK TO ' : ' SQUARES IT TO ') + this.short(shooter) + '...');
       }
-      out = this.shoot(att, def, shooter, type, from, m, { crosser: cross ? la.from : lay, prog: prog, sA: sA, sD: sD });
+      out = this.shoot(att, def, shooter, type, from, m, { crosser: cross ? la.from : lay, prog: prog, sA: sA, sD: sD, counter: counter });
       if (layFrom) out.layFrom = layFrom;
     } else {
       // Pass to a team-mate. Possession = short and safe; long ball = big forward balls, riskier
-      var fwdW = att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : 12;
+      var fwdW = counter ? 9 : att.pass === 'long' ? 7 : att.pass === 'short' ? 18 : att.pass === 'counter' ? 14 : 12;
       var cands = att.on.filter(function (id) { return id !== carrier && !att.injured[id]; });
       var w = cands.map(function (id) {
         var p = att.pos[id], fwd = (att.side ? b.x - p.x : p.x - b.x), d = Math.hypot(p.x - b.x, p.y - b.y);
@@ -259,7 +270,9 @@ LiveMatch.prototype = {
       // passing v tackling; quick runners get on the end of long balls
       var pk = (this.teamEdge(def, 'tk', true) - this.edge(att, carrier, 'pa') + 3.5) / 30;
       var style = att.pass === 'short' ? 0.82 : att.pass === 'long' ? 1.12 - (G.skill(this.P(to), 'pc') - this.P(to).r) / 100 : 1;
-      var pInt = Math.min(0.6, K.int * style * (def.ment === -1 ? 1.08 : 1) * Math.exp((sD - sA) / K.is + pk) * (0.7 + dist / 40));
+      // a high press is caught out by balls over the top; counters run into space when the other lot have pushed up
+      var over = def.press === 'high' && dist > 25 ? 0.8 : 1, space = counter ? (def.ment === 1 || def.press === 'high' ? 0.85 : 0.97) : 1;
+      var pInt = Math.min(0.6, K.int * style * (def.ment === -1 ? 1.08 : 1) * Math.exp((sD - sA) / K.is + pk) * (0.7 + dist / 40) * press * over * space);
       if (Math.random() < pInt) {
         // Intercepted: nearest defender to the middle of the pass wins it
         var mx = (b.x + tp.x) / 2, my = (b.y + tp.y) / 2, best = null, bd = 1e9;
@@ -300,7 +313,11 @@ LiveMatch.prototype = {
       this.add1 = this.addTime(1); this.htAt = 80 + Math.round(this.add1 * 160 / 90); this.total += this.htAt - 80;
       this.say('45', 'THE FOURTH OFFICIAL SHOWS ' + this.add1 + ' MINUTE' + (this.add1 > 1 ? 'S' : '') + ' OF ADDED TIME', 'c');
     }
-    if (this.action === this.htAt) { this.half = 2; this.say('45+' + this.add1, 'HALF TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
+    if (this.action === this.htAt) {
+      this.half = 2; this.say('45+' + this.add1, 'HALF TIME ' + this.score[0] + '-' + this.score[1], 'c');
+      // teams change ends and the side that didn't kick off the first half kicks off the second
+      this.ball = { team: 1, carrier: this.centrePlayer(this.teams[1]), x: 50, y: 32 }; this.setPiece = null; this.lastAct = null; this.place();
+    }
     if (this.htAt != null && this.action === this.htAt + 80 && this.add2 == null) {
       this.add2 = this.addTime(2); this.total += Math.round(this.add2 * 160 / 90);
       this.say('90', 'THE FOURTH OFFICIAL SHOWS ' + this.add2 + ' MINUTES OF ADDED TIME', 'c');
@@ -334,7 +351,8 @@ LiveMatch.prototype = {
     var sk = type === 'header' ? (G.skill(P, 'at') + G.skill(P, 'sh')) / 2 : G.skill(P, 'sh');
     var duel = (sk - this.rating(att, carrier) - this.edge(def, keeper, 'gk') + 2) / 25;
     var unit = (this.teamEdge(att, 'at') - this.teamEdge(def, 'df') + 3) / 30;
-    var tac = (def.ment === -1 ? -0.12 : def.ment === 1 ? 0.12 : 0) + (att.ment === -1 ? -0.15 : att.ment === 1 ? 0.05 : 0);
+    var tac = (def.ment === -1 ? -0.12 : def.ment === 1 ? 0.12 : 0) + (att.ment === -1 ? -0.15 : att.ment === 1 ? 0.05 : 0)
+      + (def.press === 'low' ? -0.2 : def.press === 'high' ? 0.07 : 0)
     var mult = { long: 0.4, box: 1 + Math.max(0, prog - 0.84) * 2.5, tapin: 2.6, header: 0.85, volley: 0.95, overhead: 0.7, freekick: 0.55 }[type] || 1;
     var pGoal = type === 'penalty' ? Math.max(0.55, Math.min(0.88, 0.66 + duel * 0.4))
       : Math.max(0.03, Math.min(0.6, K.goal * Math.exp((sA - sD) / K.gs + duel + unit + tac) * mult));
@@ -571,11 +589,12 @@ LiveMatch.prototype = {
     this.assign(t, true); this.place();
     this.say(this.minute(), this.short(a) + ' AND ' + this.short(b) + ' SWAP POSITIONS', 'c');
   },
-  setTactics: function (t, ment, pass) {
+  setTactics: function (t, ment, pass, press) {
     if (ment != null) t.ment = ment;
     if (pass) t.pass = pass;
+    if (press) t.press = press;
     this.assign(t, true); this.place();
-    this.say(this.minute(), t.club.name + ': ' + MENTALITY[t.ment] + ', ' + PASSING[t.pass], 'c');
+    this.say(this.minute(), t.club.name + ': ' + MENTALITY[t.ment] + ', ' + PASSING[t.pass] + ', ' + PRESSING[t.press], 'c');
   },
   stats: function () {
     var st = this.st, tp = (st[0].poss + st[1].poss) || 1;

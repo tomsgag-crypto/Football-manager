@@ -572,7 +572,9 @@ var G = (function () {
 
   // ---------- cups ----------
   var CUPS = {
-    FA: { name: 'FA CUP', weeks: [8, 14, 20, 26, 32, 38, 44], win: 100000 },
+    // FA Cup like the real one: League One and Two clubs from November, Premier League and Championship join in the third round in early January
+    FA: { name: 'FA CUP', weeks: [14, 18, 22, 26, 31, 35, 40, 46], win: 100000,
+      labels: ['FIRST ROUND', 'SECOND ROUND', 'THIRD ROUND', 'FOURTH ROUND', 'FIFTH ROUND', 'QUARTER-FINAL', 'SEMI-FINAL', 'FINAL'] },
     LC: { name: 'LEAGUE CUP', weeks: [3, 6, 10, 15, 19, 23, 28], win: 50000 },
     UCL: { name: 'CHAMPIONS LEAGUE', short: 'CHAMPIONS LG', euro: true, md: [6, 8, 11, 13, 16, 18, 24, 25], ko: [[28, 29], [31, 32], [35, 36], [38, 39]], final: 47, money: 1 },
     UEL: { name: 'EUROPA LEAGUE', short: 'EUROPA LG', euro: true, md: [6, 8, 11, 13, 16, 18, 24, 25], ko: [[28, 29], [31, 32], [35, 36], [38, 39]], final: 47, money: 0.35 },
@@ -640,21 +642,30 @@ var G = (function () {
   function drawRound(k, alive, week) {
     var n = alive.length, p2 = 1; while (p2 * 2 <= n) p2 *= 2;
     var s = seed(alive), playing, byes;
+    if (CUPS[k].labels && n % 2 === 0) p2 = n;          // FA Cup: everyone in the round plays
     if (n > p2) { var nPlay = 2 * (n - p2); byes = s.slice(0, n - nPlay); playing = s.slice(n - nPlay); }
     else { byes = []; playing = s; }
     shuffle(playing);
     var ties = [];
     for (var i = 0; i < playing.length; i += 2) ties.push({ h: playing[i], a: playing[i + 1], hg: null, ag: null, comp: k });
-    S.cups[k].rounds.push({ week: week, ties: ties, byes: byes });
+    var lab = CUPS[k].labels ? CUPS[k].labels[S.cups[k].rounds.length] : null;
+    S.cups[k].rounds.push({ week: week, ties: ties, byes: byes, label: lab || undefined });
   }
   function startCup(k, clubs) {
     S.cups[k] = { rounds: [], winner: null, entrants: clubs.slice() };
+    if (k === 'FA') {
+      // round 1: the 16 weakest League Two sides; round 2: the rest of League One and Two; round 3: the top two divisions
+      var low = seed(S.leagues.ENG4.clubs).reverse(), r1 = low.slice(0, 16);
+      S.cups[k].waiting = { 1: low.slice(16).concat(S.leagues.ENG3.clubs), 2: S.leagues.ENG1.clubs.concat(S.leagues.ENG2.clubs) };
+      drawRound(k, r1, CUPS[k].weeks[0]);
+      return;
+    }
     if (clubs.length >= 2) drawRound(k, clubs, CUPS[k].weeks[0]);
   }
   function advanceCup(k) {
     var cup = S.cups[k], r = cup.rounds[cup.rounds.length - 1];
     var alive = r.ties.map(function (t) { return t.win; }).concat(r.byes);
-    if (alive.length === 1) {
+    if (alive.length === 1 && !(cup.waiting && cup.waiting[cup.rounds.length])) {
       cup.winner = alive[0];
       var w = S.clubs[alive[0]];
       news(w.name + ' win the ' + CUPS[k].name + '!');
@@ -663,9 +674,10 @@ var G = (function () {
       return;
     }
     var next = CUPS[k].weeks[cup.rounds.length];
+    if (cup.waiting && cup.waiting[cup.rounds.length]) alive = alive.concat(cup.waiting[cup.rounds.length]);    // the bigger clubs join in
     drawRound(k, alive, next);
     var mine = cup.rounds[cup.rounds.length - 1].ties.filter(function (t) { return t.h === S.user || t.a === S.user; })[0];
-    if (mine) news(CUPS[k].name + ' ' + roundName(cup.rounds[cup.rounds.length - 1].ties.length) + ' draw: ' + S.clubs[mine.h].name + ' v ' + S.clubs[mine.a].name + ' (week ' + next + ').');
+    if (mine) news(CUPS[k].name + ' ' + roundLabel(cup.rounds[cup.rounds.length - 1]) + ' draw: ' + S.clubs[mine.h].name + ' v ' + S.clubs[mine.a].name + ' (week ' + next + ').');
   }
   function cupPrize(k, t) {
     var c = S.clubs[t.win], amt = CUPS[k].win * (S.cups[k].rounds.length);
@@ -1133,6 +1145,7 @@ var G = (function () {
     if (S.board.conf < 25 && !S.board.warned) { S.board.warned = true; news('The board are unhappy. Results must improve, or else.'); }
     if (S.board.conf >= 35) S.board.warned = false;
     if (S.board.conf < 8 && S.week > 20) S.sacked = true;
+    else inSeasonOffer();
   }
   function askBoard(kind) {
     var c = userClub(), b = S.board;
@@ -1155,9 +1168,29 @@ var G = (function () {
       list = S.clubs.filter(function (c) { return c.id !== me.id && c.league !== 'EUR'; }).sort(function (a, b) { return Math.abs(a.str - me.str + 4) - Math.abs(b.str - me.str + 4); }).slice(0, 8);
     }
     shuffle(list);
-    return list.slice(0, bigger ? 2 : 3).map(function (c) { return c.id; });
+    return list.slice(0, bigger ? 2 : 5).map(function (c) { return c.id; });
+  }
+  // A club comes in for you mid-season when you're doing well (one offer at a time; it stays open for 2 weeks)
+  function inSeasonOffer() {
+    if (S.user == null || S.sacked || S.week < 6 || S.week > WEEKS - 2) return;
+    if (S.jobOffer && S.jobOffer.until >= S.week) return;
+    S.jobOffer = null;
+    if ((S.lastOfferWeek || -99) > S.week - 8 && S.lastOfferSeason === S.season) return;
+    var me = userClub(), lg = lgOf(me), pos = sortedTable(lg).indexOf(me.id), n = lg.clubs.length;
+    var expected = sortedTable({ clubs: lg.clubs.slice(), table: (function () { var t = {}; lg.clubs.forEach(function (c) { t[c] = { pts: S.clubs[c].str, gf: 0, ga: 0 }; }); return t; })() }).indexOf(me.id);
+    var over = expected - pos;                 // places above where your squad "should" be
+    var chance = S.board.conf >= 75 && over >= 3 ? 0.06 + over * 0.01 : S.board.conf >= 85 ? 0.04 : 0;
+    if (Math.random() > chance) return;
+    // a step up, usually in your own country
+    var nat = natOf(me), list = shuffle(S.clubs.filter(function (c) { return c.id !== me.id && c.league !== 'EUR' && c.str >= me.str + 2 && c.str <= me.str + 8; }));
+    list.sort(function (a, b) { return (natOf(b) === nat ? 1 : 0) - (natOf(a) === nat ? 1 : 0); });
+    if (!list.length) return;
+    var cid = list[Math.random() < 0.7 ? 0 : Math.floor(Math.random() * list.length)].id, c = S.clubs[cid];
+    S.jobOffer = { club: cid, until: S.week + 2 }; S.lastOfferWeek = S.week; S.lastOfferSeason = S.season;
+    news('JOB OFFER: ' + c.name + ' (' + lgOf(c).name + ') want you as their new manager! You have 2 weeks to decide.');
   }
   function takeJob(cid) {
+    S.jobOffer = null;
     S.user = cid; S.sacked = false;
     S.board = { conf: 55, target: null };
     var c = S.clubs[cid]; c.xi = null;
