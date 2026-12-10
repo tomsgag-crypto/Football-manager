@@ -3,6 +3,7 @@ package com.tomsgag.footballmanager;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -156,6 +157,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public int build() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public String updateUrl() { return BuildConfig.UPDATE_URL; }
+
+        // Matches are shown sideways; other screens follow how the phone is held
+        @JavascriptInterface public void landscape(final boolean on) {
+            runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        }
 
         // Is there a newer version? Answers through window.onUpdateInfo(newestBuild, newestVersion, error)
         @JavascriptInterface public void checkUpdate() {

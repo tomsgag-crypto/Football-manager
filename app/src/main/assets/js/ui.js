@@ -55,6 +55,8 @@ var UI = (function () {
     var top = stack[stack.length - 1];
     el.innerHTML = '';
     el.className = top.name === 'match' ? 'full' : '';
+    // in the app, matches are played sideways (landscape); everything else turns with the phone
+    try { if (window.Android && Android.landscape) Android.landscape(top.name === 'match'); } catch (e) {}
     SCREENS[top.name](top.arg);
     window.scrollTo(0, 0);
   }
@@ -859,12 +861,15 @@ var UI = (function () {
   };
 
   // ---------- squad ----------
+  var POS_ORDER = ['GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'LM', 'RM', 'AM', 'LW', 'RW', 'ST'];
+  var POS_LONG = { GK: 'GOALKEEPERS', LB: 'LEFT BACKS', CB: 'CENTRE BACKS', RB: 'RIGHT BACKS', DM: 'DEFENSIVE MIDFIELD', CM: 'CENTRAL MIDFIELD', LM: 'LEFT MIDFIELD', RM: 'RIGHT MIDFIELD', AM: 'ATTACKING MIDFIELD', LW: 'LEFT WINGERS', RW: 'RIGHT WINGERS', ST: 'STRIKERS' };
+  function posRank(p) { var i = POS_ORDER.indexOf(G.posOf(p)); return i < 0 ? 99 : i; }
   SCREENS.squad = function (sortKey) {
     var c = G.userClub(), xi = G.lineup(c), key = sortKey || 'pos';
     var cols = [['a', 'AGE'], ['r', 'RAT'], ['fit', 'FIT'], ['avg', 'AVG']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
     function val(p, k) { return k === 'a' ? p.a : k === 'r' ? p.r : k === 'fit' ? fitOf(p) : k === 'avg' ? (p.rn ? Math.round(p.rs / p.rn * 10) / 10 : 0) : G.skill(p, k); }
     var list = c.squad.map(plr).sort(function (x, y) {
-      if (key === 'pos') return 'GDMF'.indexOf(x.p) - 'GDMF'.indexOf(y.p) || y.r - x.r;
+      if (key === 'pos') return posRank(x) - posRank(y) || y.r - x.r;
       return key === 'a' ? x.a - y.a : val(y, key) - val(x, key);
     });
     add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
@@ -873,8 +878,13 @@ var UI = (function () {
     var head = h('tr', null,
       h('th', { 'class': 'sq-name' + (key === 'pos' ? ' on' : ''), onclick: function () { replace('squad', 'pos'); } }, 'POS · PLAYER'),
       cols.map(function (k) { return h('th', { 'class': key === k[0] ? 'on' : '', onclick: function () { replace('squad', k[0]); } }, k[1]); }));
-    var tb = h('table', { 'class': 'squad' }, head);
+    var tb = h('table', { 'class': 'squad' }, head), lastPos = null;
     list.forEach(function (p) {
+      // position headings (GOALKEEPERS, LEFT BACKS...) when sorted by position
+      if (key === 'pos' && G.posOf(p) !== lastPos) {
+        lastPos = G.posOf(p);
+        tb.appendChild(h('tr', { 'class': 'grp' }, h('td', { 'class': 'sq-name c' }, POS_LONG[lastPos] || lastPos), h('td', { colspan: cols.length })));
+      }
       var tags = [];
       if (xi.indexOf(p.id) >= 0) tags.push(h('span', { 'class': 'y' }, '★ '));
       tb.appendChild(h('tr', { onclick: function () { go('player', p.id); } },
