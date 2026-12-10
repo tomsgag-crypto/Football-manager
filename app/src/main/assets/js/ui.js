@@ -55,8 +55,7 @@ var UI = (function () {
     var top = stack[stack.length - 1];
     el.innerHTML = '';
     el.className = top.name === 'match' ? 'full' : '';
-    // in the app, matches are played sideways (landscape); everything else turns with the phone
-    try { if (window.Android && Android.landscape) Android.landscape(top.name === 'match'); } catch (e) {}
+    try { if (window.Android && Android.landscape) Android.landscape(false); } catch (e) {}
     SCREENS[top.name](top.arg);
     window.scrollTo(0, 0);
   }
@@ -571,7 +570,6 @@ var UI = (function () {
     var ut = H.user ? H : A, speed = 1, paused = false, holdUntil = 0, banner = null, finished = false;
     var hs = h('span', { 'class': 'big' }, '0'), as = h('span', { 'class': 'big' }, '0'), clock = h('span', { 'class': 'y' }, "1'");
     var cv = h('canvas'), wrap = h('div', { 'class': 'pitchwrap' }, cv), panel = h('div', { 'class': 'panel', style: 'display:none' });
-    wrap.appendChild(panel);
     var comm = h('div', { 'class': 'comm' });
     var speedBtn = btn('X1', function () { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; speedBtn.textContent = 'X' + speed; }, 'alt');
     var subsBtn = btn('SUBS (3)', function () { openPanel(null, ''); });
@@ -584,7 +582,7 @@ var UI = (function () {
     var statsBox = h('div', { 'class': 'mstats tapbox', onclick: function () { openBoard(); } });
     add(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (H.user ? 'y' : 'w') }, H.club.name, ' ', swatch(KIT[0])), h('div', null, hs, ' - ', as), h('div', { 'class': A.user ? 'y' : 'w' }, swatch(KIT[1]), ' ', A.club.name)),
       h('div', { 'class': 'center small' }, fx.name ? h('span', { 'class': 'c' }, fx.name + (fx.round ? ' ' + fx.round : '') + ' · ') : null, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
-      h('div', { 'class': 'mbody' }, wrap, h('div', { 'class': 'mside' }, statsBox, comm, ctrls)));
+      h('div', { 'class': 'mbody' }, wrap, h('div', { 'class': 'mside' }, statsBox, comm, ctrls), panel));
 
     // ---- drawing ----
     var ctx = cv.getContext('2d'), W = 0, Hh = 0, u = 1, ox = 0, oy = 0, portrait = true, dpr = window.devicePixelRatio || 1;
@@ -592,7 +590,7 @@ var UI = (function () {
     function size() {
       var r = wrap.getBoundingClientRect(); W = r.width; Hh = r.height;
       cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      portrait = Hh > W;
+      portrait = false;
       if (portrait) { u = Math.min(W / 68, Hh / 104); ox = (W - 64 * u) / 2; oy = (Hh - 100 * u) / 2; }
       else { u = Math.min(W / 104, Hh / 68); ox = (W - 100 * u) / 2; oy = (Hh - 64 * u) / 2; }
     }

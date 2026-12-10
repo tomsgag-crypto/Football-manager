@@ -102,7 +102,13 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
 .chips button.on { color: var(--bg); }
 
 .panel > * { flex-shrink: 0; }
-.mbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.mbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; position: relative; }
+/* the pitch always plays left to right: in portrait it is a wide strip across the screen */
+@media (orientation: portrait) {
+  .pitchwrap { flex: none; width: 100%; aspect-ratio: 104 / 68; min-height: 0; }
+  .mside { flex: 1; min-height: 0; }
+  .mside .comm { flex: 1; overflow: hidden; }
+}
 .mside { display: flex; flex-direction: column; gap: 8px; }
 /* Phone on its side: pitch on the left, commentary and buttons on the right */
 @media (orientation: landscape) and (max-height: 560px) {
