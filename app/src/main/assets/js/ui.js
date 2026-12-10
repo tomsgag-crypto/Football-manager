@@ -206,7 +206,9 @@ var UI = (function () {
           h('div', { 'class': 'small' }, opp.league === 'EUR' ? (opp.country || 'EUROPE') + ' · ' : opp.league !== c.league ? olg.name + ' · ' : '',
             (ot.p ? ord(G.sortedTable(olg).indexOf(opp.id) + 1) + ' · ' : '') + stars(opp.str) + (ot.form ? ' · FORM ' + ot.form : ''))));
         var ap = G.assistantPick(c), mine = Math.round(G.strength(c, G.lineup(c)));
-        if (ap.rating > mine) left.appendChild(h('div', { 'class': 'box small', onclick: function () { go('tactics'); } }, h('span', { 'class': 'c' }, 'ASSISTANT: '), 'I\'VE GOT A STRONGER TEAM FOR THIS ONE (' + ap.formation + ', RATING ' + ap.rating + ' V ' + mine + '). TAP TO SEE IT.'));
+        if (ap.opp) left.appendChild(h('div', { 'class': 'box small tapbox', onclick: function () { go('tactics'); } }, h('span', { 'class': 'c' }, 'ASSISTANT: '),
+          'THEY\'LL PLAY ' + MENT_NAME[ap.opp.plan.ment] + ', ' + PASS_NAME[ap.opp.plan.pass] + ', ' + PRESS_NAME[ap.opp.plan.press] + '. I\'D GO ' + MENT_NAME[ap.advice.ment] + ', ' + PASS_NAME[ap.advice.pass] + ', ' + PRESS_NAME[ap.advice.press] + '.' +
+          (ap.rating > mine ? ' I\'VE ALSO GOT A STRONGER ' + ap.formation + ' XI (' + ap.rating + ' V ' + mine + ').' : '') + ' TAP TO SEE ►'));
         left.appendChild(h('div', { 'class': 'row-btns' }, btn('TEAM', function () { go('tactics'); }, 'alt'),
           btn('PLAY MATCH ►', function () { go('match', { h: fx.f.h, a: fx.f.a, comp: fx.comp, name: fx.name, round: fx.round }); }, 'go')));
       } else {
@@ -312,6 +314,7 @@ var UI = (function () {
   function mrCls(v) { return v >= 7.5 ? 'g' : v >= 6.5 ? 'w' : v >= 5.8 ? 'y' : 'r'; }
   var MENT_OPTS = [[-1, 'DEFEND'], [0, 'BALANCED'], [1, 'ATTACK']], PASS_OPTS = [['short', 'POSSESSION'], ['mixed', 'MIXED'], ['long', 'LONG BALL'], ['counter', 'COUNTER']];
   var PRESS_OPTS = [['low', 'LOW BLOCK'], ['mid', 'MID BLOCK'], ['high', 'HIGH PRESS']];
+  var MENT_NAME = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' }, PASS_NAME = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL', counter: 'COUNTER' }, PRESS_NAME = { low: 'LOW BLOCK', mid: 'MID BLOCK', high: 'HIGH PRESS' };
   var TACTIC_HELP = {
     ment: { '-1': 'DEFEND: SIT DEEP, HARDER TO SCORE AGAINST, FEWER CHANCES.', '0': 'BALANCED: NO RISKS EITHER WAY.', '1': 'ATTACK: MORE MEN FORWARD, MORE GOALS BOTH ENDS, MORE TIRING.' },
     pass: { short: 'POSSESSION: SAFE SHORT PASSES, KEEP THE BALL.', mixed: 'MIXED: A BIT OF EVERYTHING.', long: 'LONG BALL: QUICK BALLS FORWARD, SUITS FAST STRIKERS.',
@@ -369,9 +372,23 @@ var UI = (function () {
       var ap = G.assistantPick(c), cur = Math.round(G.strength(c, c.xi));
       asst.innerHTML = '';
       asst.appendChild(h('div', { 'class': 'c' }, 'YOUR ASSISTANT MANAGER SAYS:'));
+      // scouting report on the next opponent
+      if (ap.opp) {
+        var oc = club(ap.opp.club), pl = ap.opp.plan;
+        asst.appendChild(h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, 'NEXT: ' + oc.name + (ap.opp.home ? ' (A)' : ' (H)') + ' · RATING ' + ap.opp.rating)));
+        asst.appendChild(h('div', { 'class': 'small' }, '» THEY\'LL PLAY ' + pl.formation + ': ' + MENT_NAME[pl.ment] + ', ' + PASS_NAME[pl.pass] + ', ' + PRESS_NAME[pl.press] + '.'));
+        asst.appendChild(h('div', { 'class': 'small' }, '» WATCH ' + ap.opp.key + '.' + (ap.opp.quick ? ' THEIR FORWARDS ARE QUICK.' : '')));
+      }
       ap.notes.forEach(function (n) { asst.appendChild(h('div', { 'class': 'small' }, '» ' + n)); });
-      asst.appendChild(h('div', { 'class': 'bar small' }, h('span', null, 'HIS TEAM: ', h('span', { 'class': 'y' }, ap.formation + ' · RATING ' + ap.rating)), h('span', null, 'YOURS: ', h('span', { 'class': 'w' }, c.formation + ' · RATING ' + cur))));
-      asst.appendChild(btn(ap.rating > cur ? 'USE HIS TEAM' : 'YOUR TEAM IS AS GOOD AS HIS', function () { c.formation = ap.formation; c.xi = ap.xi.slice(); autosave(); draw(); }, ap.rating > cur ? 'go' : 'alt', ap.rating <= cur && c.formation === ap.formation));
+      asst.appendChild(h('div', { 'class': 'bar small' }, h('span', null, 'HIS ' + ap.formation + ' XI: ', h('span', { 'class': 'y' }, 'RATING ' + ap.rating)), h('span', null, 'YOURS: ', h('span', { 'class': 'w' }, 'RATING ' + cur))));
+      var tbtns = h('div', { 'class': 'row-btns' }, btn(ap.rating > cur ? 'USE HIS TEAM' : 'YOUR TEAM IS AS GOOD AS HIS', function () { c.xi = ap.xi.slice(); autosave(); draw(); }, ap.rating > cur ? 'go' : 'alt', ap.rating <= cur));
+      if (ap.advice) {
+        var ad = ap.advice, same = (c.ment || 0) === ad.ment && (c.pass || 'mixed') === ad.pass && (c.press || 'mid') === ad.press;
+        asst.appendChild(h('div', { 'class': 'small' }, h('span', { 'class': 'c' }, 'HOW I\'D PLAY IT: '), h('span', { 'class': 'y' }, MENT_NAME[ad.ment] + ' · ' + PASS_NAME[ad.pass] + ' · ' + PRESS_NAME[ad.press])));
+        ad.why.forEach(function (w) { asst.appendChild(h('div', { 'class': 'small dim' }, '  - ' + w)); });
+        tbtns.appendChild(btn(same ? 'TACTICS MATCH HIS' : 'USE HIS TACTICS', function () { c.ment = ad.ment; c.pass = ad.pass; c.press = ad.press; autosave(); draw(); }, same ? 'alt' : 'go', same));
+      }
+      asst.appendChild(tbtns);
       chips.innerHTML = '';
       Object.keys(G.FORMATIONS).forEach(function (f) {
         chips.appendChild(btn(f, function () { c.formation = f; c.xi = fitToSlots(c.xi); autosave(); draw(); }, f === c.formation ? 'on' : 'alt'));

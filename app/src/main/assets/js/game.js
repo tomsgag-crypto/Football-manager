@@ -387,26 +387,75 @@ var G = (function () {
   function wageBill(c) { return c.squad.reduce(function (t, id) { return t + wage(S.players[id]); }, 0); }
 
   // ---------- the assistant manager's pick ----------
+  // How a computer-run side will set up against a particular opponent (decided once per fixture, so the
+  // assistant's scouting report is what actually happens on the day)
+  function aiPlan(c, opp, home) {
+    S.plans = S.plans || {};
+    var key = S.season + ':' + S.week + ':' + c.id + ':' + opp.id;
+    if (S.plans[key]) return S.plans[key];
+    var gap = strength(c) - strength(opp) + (home ? 1.5 : -1.5), r = Math.random(), r2 = Math.random();
+    var plan = { formation: c.formation || '4-4-2', ment: gap > 4 ? 1 : gap < -4 ? -1 : 0,
+      pass: gap < -6 && r < 0.5 ? 'counter' : ['mixed', 'mixed', 'short', 'long'][Math.floor(r * 4)],
+      press: gap > 4 && r2 < 0.6 ? 'high' : gap < -6 && r2 < 0.6 ? 'low' : 'mid' };
+    // forget old plans so the save stays small
+    var keep = {}; Object.keys(S.plans).forEach(function (k) { if (k.indexOf(S.season + ':' + S.week + ':') === 0) keep[k] = S.plans[k]; }); S.plans = keep;
+    S.plans[key] = plan;
+    return plan;
+  }
+  // The assistant: best XI for YOUR formation, a scouting report on the opposition and how he'd play them
   function assistantPick(c) {
-    var best = null;
-    Object.keys(FORMATIONS).forEach(function (f) {
-      var xi = autoXI(c, f), st = strength(c, xi, f);
-      if (!best || st > best.st + 0.3) best = { f: f, xi: xi, st: st };
-    });
-    var slots = slotList(best.f), lines = { D: [], M: [], F: [] };
-    best.xi.forEach(function (id, i) { if (lines[slots[i]]) lines[slots[i]].push(S.players[id].r); });
+    var f = c.formation || '4-4-2', xi = autoXI(c, f), st = strength(c, xi, f);
+    // is another shape clearly better for this squad? mention it, but don't push it
+    var alt = null;
+    Object.keys(FORMATIONS).forEach(function (g) { if (g === f) return; var x = strength(c, autoXI(c, g), g); if (x > st + 1.5 && (!alt || x > alt.st)) alt = { f: g, st: x }; });
+    var slots = slotList(f), lines = { D: [], M: [], F: [] };
+    xi.forEach(function (id, i) { if (lines[slots[i]]) lines[slots[i]].push(S.players[id].r); });
     function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
     var area = [['D', 'DEFENCE'], ['M', 'MIDFIELD'], ['F', 'ATTACK']].map(function (x) { return { n: x[1], v: avg(lines[x[0]]) }; }).sort(function (a, b) { return b.v - a.v; });
-    var star = best.xi.map(function (id) { return S.players[id]; }).sort(function (a, b) { return b.r - a.r; })[0];
-    var hurt = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj > 0; });
-    var tired = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.a <= 20 && p.pot - p.r >= 8 && best.xi.indexOf(p.id) < 0; })[0];
-    var notes = ['I\'D PLAY ' + best.f + '. OUR ' + area[0].n + ' IS THE STRONGEST PART OF THE TEAM, SO LET\'S USE IT.'];
+    var star = xi.map(function (id) { return S.players[id]; }).sort(function (a, b) { return b.r - a.r; })[0];
+    var hurt = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.inj > 0 || p.ban > 0; });
+    var kid = c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.a <= 20 && p.pot - p.r >= 8 && xi.indexOf(p.id) < 0; })[0];
+    var notes = ['BEST TEAM FOR OUR ' + f + ': OUR ' + area[0].n + ' IS THE STRONGEST PART OF IT.'];
+    if (alt) notes.push('IF YOU EVER FANCY A CHANGE, ' + alt.f + ' WOULD SUIT THIS SQUAD A BIT BETTER.');
     if (area[2].v < area[0].v - 3) notes.push('WE\'RE LIGHT IN ' + area[2].n + ' - WORTH A LOOK IN THE TRANSFER MARKET.');
     notes.push(star.n + ' IS OUR KEY MAN.');
-    if (hurt.length) notes.push('OUT INJURED: ' + hurt.map(function (p) { return p.n; }).join(', ') + '.');
-    if (tired) notes.push('YOUNG ' + tired.n + ' HAS REAL TALENT. A FEW GAMES WOULD HELP HIM IMPROVE.');
+    if (hurt.length) notes.push('UNAVAILABLE: ' + hurt.map(function (p) { return p.n + (p.ban > 0 ? ' (BANNED)' : ''); }).join(', ') + '.');
+    if (kid) notes.push('YOUNG ' + kid.n + ' HAS REAL TALENT. A FEW GAMES WOULD HELP HIM IMPROVE.');
     var mine = c.xi && c.xi.length === 11 ? strength(c, lineup(c)) : null;
-    return { formation: best.f, xi: best.xi, rating: Math.round(best.st), yours: mine != null ? Math.round(mine) : null, notes: notes };
+    var out = { formation: f, xi: xi, rating: Math.round(st), yours: mine != null ? Math.round(mine) : null, notes: notes };
+    // next opponent: what they'll do, and what we should do
+    var fx = nextUserFixture();
+    if (fx && c.id === S.user) {
+      var home = fx.f.h === c.id, opp = S.clubs[home ? fx.f.a : fx.f.h], plan = aiPlan(opp, c, !home);
+      var oxi = autoXI(opp, plan.formation), okey = oxi.map(function (id) { return S.players[id]; }).filter(function (p) { return p.p !== 'G'; }).sort(function (a, b) { return b.r - a.r; })[0];
+      var ofw = oxi.map(function (id) { return S.players[id]; }).filter(function (p) { return p.p === 'F'; });
+      var quick = ofw.length && avg(ofw.map(function (p) { return skill(p, 'pc') - p.r; })) > 3;
+      out.opp = { club: opp.id, home: !home, plan: plan, key: okey ? okey.n : '', rating: Math.round(strength(opp)), quick: quick };
+      out.advice = adviseTactics(c, xi, opp, plan, home);
+    }
+    return out;
+  }
+  function adviseTactics(c, xi, opp, plan, home) {
+    var me = strength(c, xi), them = strength(opp), gap = me - them + (home ? 1.5 : -1.5), why = [];
+    var ps = xi.map(function (id) { return S.players[id]; });
+    var fit = ps.reduce(function (a, p) { return a + (p.fit == null ? 100 : p.fit); }, 0) / ps.length;
+    var fw = ps.filter(function (p) { return p.p === 'F'; }), fastUp = fw.length && fw.reduce(function (a, p) { return a + skill(p, 'pc') - p.r; }, 0) / fw.length > 3;
+    var ment = gap > 5 ? 1 : gap < -5 ? -1 : 0;
+    why.push(gap > 5 ? 'WE\'RE THE STRONGER SIDE - GO AND WIN IT.' : gap < -5 ? 'THEY\'RE BETTER THAN US ON PAPER, SO STAY TIGHT FIRST.' : 'IT\'S EVEN - DON\'T TAKE BIG RISKS.');
+    var pass;
+    if (plan.press === 'high') { pass = fastUp ? 'long' : 'counter'; why.push('THEY PRESS HIGH, SO ' + (fastUp ? 'GO LONG OVER THE TOP FOR OUR QUICK FORWARDS.' : 'LET THEM COME AND HIT THEM ON THE BREAK.')); }
+    else if (plan.ment === 1 && gap < 2) { pass = 'counter'; why.push('THEY\'LL COME AT US - SPACE TO COUNTER INTO.'); }
+    else if (plan.press === 'low') { pass = 'short'; why.push('THEY\'LL SIT DEEP - BE PATIENT, KEEP THE BALL AND WORK THE OPENING.'); }
+    else if (gap < -5) { pass = 'counter'; why.push('SOAK IT UP AND COUNTER.'); }
+    else if (fastUp) { pass = 'long'; why.push('OUR FORWARDS HAVE THE PACE TO HURT THEM IN BEHIND.'); }
+    else { pass = gap > 3 ? 'short' : 'mixed'; why.push(gap > 3 ? 'KEEP THE BALL AND WEAR THEM DOWN.' : 'MIX IT UP.'); }
+    var press;
+    if (fit < 78) { press = gap < -5 ? 'low' : 'mid'; why.push('THE LADS ARE TIRED (' + Math.round(fit) + '% FIT) - NO HIGH PRESS TODAY.'); }
+    else if (gap > 4 || plan.pass === 'short') { press = 'high'; why.push(plan.pass === 'short' ? 'THEY LIKE TO PASS IT OUT FROM THE BACK - PRESS THEM HIGH.' : 'PRESS HIGH AND PIN THEM IN.'); }
+    else if (gap < -5 || plan.pass === 'long') { press = 'low'; why.push(plan.pass === 'long' ? 'THEY GO LONG - DROP DEEP SO THERE\'S NO SPACE BEHIND.' : 'SIT IN A LOW BLOCK AND MAKE THEM BREAK US DOWN.'); }
+    else press = 'mid';
+    if (opp && them > 0 && plan.ment === 1 && ment === 1 && gap < 3) { ment = 0; }
+    return { ment: ment, pass: pass, press: press, why: why };
   }
 
   // ---------- matches ----------
@@ -1362,7 +1411,7 @@ var G = (function () {
     userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
-    askBoard: askBoard, boardMoney: boardMoney, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
+    askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
     news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
     chooseClub: function (id) {
       S.user = id; S.board = { conf: 60, target: null };

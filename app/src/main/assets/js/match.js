@@ -26,9 +26,8 @@ function LiveMatch(hId, aId, userId) {
     var gap = strs[side] - strs[1 - side];
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
       subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user, yel: {}, reds: 0, sentOff: {},
-      ment: user ? (c.ment || 0) : (gap > 4 ? 1 : gap < -4 ? -1 : 0),
-      pass: user ? (c.pass || 'mixed') : gap < -6 && Math.random() < 0.5 ? 'counter' : ['mixed', 'mixed', 'short', 'long'][Math.floor(Math.random() * 4)],
-      press: user ? (c.press || 'mid') : gap > 4 && Math.random() < 0.6 ? 'high' : gap < -6 && Math.random() < 0.6 ? 'low' : 'mid' };
+      ment: c.ment || 0, pass: c.pass || 'mixed', press: c.press || 'mid' };
+    if (!user) { var pl = G.aiPlan(c, G.S.clubs[side ? hId : aId], side === 0); t.ment = pl.ment; t.pass = pl.pass; t.press = pl.press; }
     xi.forEach(function (id) { self.enter(t, id); });
     self.assign(t, !!c.xi && xi.length === 11);
     return t;
