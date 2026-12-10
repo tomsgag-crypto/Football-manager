@@ -81,8 +81,27 @@ var UI = (function () {
         auto ? btn('CONTINUE: ' + auto.club + ' ' + auto.season + ' WK ' + auto.week, function () { if (G.load('fm_auto')) reset('hub'); else this.textContent = 'THAT SAVE IS FROM AN OLDER VERSION. START A NEW GAME.'; }, 'go') : null,
         btn('NEW GAME', function () { go('newgame'); }),
         btn('LOAD GAME', function () { go('load'); }, 'alt'),
-        btn('SOUND: ' + (SOUND() ? 'ON' : 'OFF'), function () { try { localStorage.setItem('fm_sound', SOUND() ? 'off' : 'on'); } catch (e) {} render(); }, 'alt')));
+        btn('SOUND: ' + (SOUND() ? 'ON' : 'OFF'), function () { try { localStorage.setItem('fm_sound', SOUND() ? 'off' : 'on'); } catch (e) {} render(); }, 'alt'),
+        window.Android && Android.checkUpdate ? updateButton() : null));
   };
+  // ---- in the Android app: check GitHub for a newer version and install it ----
+  function updateButton() {
+    var b = btn('CHECK FOR UPDATE', function () {
+      if (b.dataset.ready === '1') { b.textContent = 'DOWNLOADING... 0%'; b.disabled = true; Android.installUpdate(); return; }
+      b.textContent = 'CHECKING...'; Android.checkUpdate();
+    }, 'alt');
+    window.onUpdateInfo = function (build, ver, err) {
+      if (err) { b.textContent = 'NO CONNECTION - TRY AGAIN'; return; }
+      if (build > Android.build()) { b.dataset.ready = '1'; b.className = 'go'; b.textContent = 'UPDATE TO V' + ver + ' (YOU HAVE V' + Android.version() + ')'; }
+      else b.textContent = 'UP TO DATE (V' + Android.version() + ')';
+    };
+    window.onUpdateProgress = function (pct, err) {
+      if (err) { b.disabled = false; b.textContent = err; return; }
+      b.textContent = pct >= 100 ? 'OPENING THE INSTALLER...' : 'DOWNLOADING... ' + pct + '%';
+      if (pct >= 100) setTimeout(function () { b.disabled = false; b.textContent = 'TAP TO INSTALL AGAIN'; }, 4000);
+    };
+    return b;
+  }
 
   SCREENS.load = function () {
     add(topbar('LOAD GAME'));
@@ -95,6 +114,19 @@ var UI = (function () {
         h('span', { 'class': 'small' }, m.season + ' WK ' + m.week)));
     });
     if (!any) add(h('p', null, 'NO SAVED GAMES YET.'));
+    // bring a game in from another device
+    var msg = h('div', { 'class': 'small', style: 'display:none' });
+    function done(p) { p.then(function () { reset('hub'); }).catch(function (e) { msg.style.display = ''; msg.className = 'small r'; msg.textContent = e.message || 'THAT DIDN\'T WORK.'; }); }
+    var file = h('input', { type: 'file', accept: '.txt,text/plain,*/*', style: 'display:none', onchange: function () {
+      var f = file.files[0]; if (!f) return;
+      msg.style.display = ''; msg.className = 'small'; msg.textContent = 'LOADING ' + f.name + '...';
+      var r = new FileReader(); r.onload = function () { done(G.importCode(String(r.result))); }; r.readAsText(f);
+    } });
+    var paste = h('textarea', { 'class': 'code', placeholder: 'OR PASTE A SAVE CODE HERE' });
+    add(h('h2', { 'class': 'c' }, 'IMPORT A GAME'),
+      h('p', { 'class': 'small' }, 'BRING IN A GAME YOU EXPORTED ON ANOTHER DEVICE (SAVE GAME > MOVE THIS GAME). IT BECOMES YOUR CURRENT GAME.'),
+      file, h('div', { 'class': 'row-btns' }, btn('CHOOSE SAVE FILE', function () { file.click(); }),
+        btn('IMPORT PASTED CODE', function () { msg.style.display = ''; msg.className = 'small'; msg.textContent = 'LOADING...'; done(G.importCode(paste.value)); }, 'alt')), paste, msg);
   };
 
   // ---------- new game ----------
@@ -954,6 +986,31 @@ var UI = (function () {
         if (G.save(s)) { G.news('Game saved to slot ' + i + '.'); replace('save'); } else this.querySelector('.grow').textContent = 'SAVE FAILED - STORAGE FULL?';
       } }, h('span', { 'class': 'c' }, 'SLOT ' + i), h('span', { 'class': 'grow' }, m ? m.club + ' · ' + m.season + ' WK ' + m.week : 'EMPTY')));
     });
+    // move this game to another phone / the app
+    var out = h('div', { 'class': 'small', style: 'display:none' }), area = h('textarea', { 'class': 'code', readonly: 'readonly', style: 'display:none' });
+    function withCode(fn) { out.style.display = ''; out.textContent = 'PACKING UP YOUR GAME...'; G.exportCode().then(fn).catch(function (e) { out.textContent = 'COULD NOT EXPORT: ' + e.message; }); }
+    add(h('h2', { 'class': 'c' }, 'MOVE THIS GAME TO ANOTHER DEVICE'),
+      h('p', { 'class': 'small' }, 'EXPORT YOUR GAME, THEN USE "IMPORT A GAME" ON THE LOAD SCREEN OF THE OTHER DEVICE.'),
+      h('div', { 'class': 'row-btns' },
+        btn('SAVE AS FILE', function () {
+          withCode(function (code) {
+            var name = 'football-manager-' + G.userClub().name.replace(/[^A-Za-z0-9]+/g, '-') + '-' + G.S.season + '-wk' + G.S.week + '.txt';
+            if (window.Android && Android.shareFile) { Android.shareFile(name, code); out.textContent = 'CHOOSE WHERE TO SAVE IT (E.G. FILES OR DRIVE).'; return; }
+            try {
+              var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = name;
+              document.body.appendChild(a); a.click(); a.remove();
+              out.textContent = 'SAVED AS ' + name + ' (CHECK YOUR DOWNLOADS). IF NOTHING DOWNLOADED, USE COPY CODE INSTEAD.';
+            } catch (e) { out.textContent = 'DOWNLOAD BLOCKED HERE - USE COPY CODE INSTEAD.'; }
+          });
+        }),
+        btn('COPY CODE', function () {
+          withCode(function (code) {
+            area.value = code; area.style.display = '';
+            var done = function () { out.textContent = 'COPIED! (' + Math.round(code.length / 1000) + 'K CHARACTERS) PASTE IT INTO "IMPORT A GAME" ON THE OTHER DEVICE.'; };
+            var manual = function () { area.focus(); area.select(); out.textContent = 'COPYING IS BLOCKED HERE: THE CODE IS IN THE BOX BELOW - PRESS AND HOLD IT, SELECT ALL, COPY.'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, manual); else manual();
+          });
+        }, 'alt')), out, area);
   };
 
   // ---------- squad / player ----------

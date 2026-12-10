@@ -41,6 +41,9 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk FootballManager.apk
 
+      - name: Version file for the in-app UPDATE button
+        run: echo '{"build": ${{ github.run_number }}, "version": "0.1.${{ github.run_number }}"}' > version.json
+
       - name: Publish to the fixed download link
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +51,7 @@ jobs:
           TAG=latest-build
           VER="0.1.${{ github.run_number }}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Football Manager (latest build)" --notes "First build" --latest
-          ok=0; for i in 1 2 3 4; do gh release upload "$TAG" FootballManager.apk --clobber && { ok=1; break; }; sleep 15; done
+          ok=0; for i in 1 2 3 4; do gh release upload "$TAG" FootballManager.apk version.json --clobber && { ok=1; break; }; sleep 15; done
           [ "$ok" = 1 ] || { echo "Upload failed"; exit 1; }
           gh release edit "$TAG" --notes "Version $VER (build ${{ github.run_number }}), from commit $GITHUB_SHA" >/dev/null || true
           echo "### Version $VER is ready" >> "$GITHUB_STEP_SUMMARY"

@@ -1399,6 +1399,32 @@ var G = (function () {
     } catch (e) {}
     return false;
   }
+  // Moving a game between devices: the whole save, gzipped and written as text ("FM1:...")
+  function b64(bytes) { var s = '', CH = 0x8000; for (var i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH)); return btoa(s); }
+  function unb64(t) { var s = atob(t), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+  function exportCode() {
+    var json = JSON.stringify(S);
+    if (typeof CompressionStream === 'undefined') return Promise.resolve('FM0:' + b64(new TextEncoder().encode(json)));
+    var cs = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Response(cs).arrayBuffer().then(function (buf) { return 'FM1:' + b64(new Uint8Array(buf)); });
+  }
+  function importCode(code) {
+    code = (code || '').replace(/\s+/g, '');
+    var kind = code.slice(0, 4), body = code.slice(4);
+    var json;
+    if (kind === 'FM0:') json = Promise.resolve(new TextDecoder().decode(unb64(body)));
+    else if (kind === 'FM1:') json = new Response(new Blob([unb64(body)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    else return Promise.reject(new Error('THAT ISN\'T A FOOTBALL MANAGER SAVE CODE.'));
+    return json.then(function (t) {
+      var x = JSON.parse(t);
+      if (!x || !x.clubs || !(x.v >= 2)) throw new Error('THAT SAVE IS FROM AN OLDER VERSION.');
+      localStorage.setItem('fm_import_tmp', t);
+      var ok = load('fm_import_tmp'); localStorage.removeItem('fm_import_tmp');
+      if (!ok) throw new Error('COULD NOT READ THAT SAVE.');
+      save('fm_auto');
+      return true;
+    });
+  }
   function meta(slot) { try { return JSON.parse(localStorage.getItem(slot + '_meta')); } catch (e) { return null; } }
 
   return {
@@ -1412,7 +1438,7 @@ var G = (function () {
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
     askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
-    news: news, save: save, load: load, meta: meta, roundForWeek: roundForWeek,
+    news: news, save: save, load: load, meta: meta, exportCode: exportCode, importCode: importCode, roundForWeek: roundForWeek,
     chooseClub: function (id) {
       S.user = id; S.board = { conf: 60, target: null };
       news('Welcome to ' + S.clubs[id].name + ', boss. The board have given you ' + money(S.clubs[id].budget) + ' to spend.');
