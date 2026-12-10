@@ -3,6 +3,21 @@
 // (160 actions = 2 minutes); "skip" just runs the remaining actions instantly.
 var K = { goal: 0.077, gs: 42, int: 0.17, is: 60, shot: 0.3, home: 1.5, tk: 0.3, foul: 0.36, boxFoul: 0.035, yel: 0.17, red: 0.002 };   // match tuning
 var MENTALITY = { '-1': 'DEFEND', '0': 'BALANCED', '1': 'ATTACK' };
+var PBP = {
+  short: ['#A FINDS #B', '#A PLAYS IT SHORT TO #B', 'NEAT PASS FROM #A TO #B', '#A AND #B EXCHANGE PASSES', '#A KNOCKS IT INTO #B\'S FEET', 'ONE-TWO BETWEEN #A AND #B', '#A KEEPS IT SIMPLE, #B TAKES IT', 'CRISP PASS FROM #A'],
+  back: ['#A TURNS AND PLAYS IT BACK TO #B', '#A RECYCLES POSSESSION TO #B', 'PATIENT FROM #A, BACK TO #B', '#A LOOKS UP... BACK TO #B'],
+  long: ['#A HITS IT LONG FOR #B', 'BIG DIAGONAL FROM #A TO #B', '#A LAUNCHES IT FORWARD, #B CHASES', 'RAKING PASS FROM #A FINDS #B', '#A PINGS IT UP TO #B'],
+  switch: ['#A SWITCHES THE PLAY TO #B', 'LOVELY CROSSFIELD BALL FROM #A', '#A SPREADS IT WIDE TO #B', '#A CHANGES THE ANGLE, OUT TO #B'],
+  through: ['#A SLIDES #B THROUGH!', 'DEFENCE-SPLITTING PASS FROM #A!', '#A THREADS IT THROUGH FOR #B', '#B RUNS ONTO #A\'S THROUGH BALL', '#A PLAYS #B IN BEHIND!'],
+  cross: ['#A WHIPS A CROSS IN...', '#A CURLS IT INTO THE BOX...', '#A GETS TO THE BYLINE AND CROSSES', 'DANGEROUS BALL IN FROM #A...', '#A LOFTS IT TOWARDS #B AT THE BACK POST'],
+  keeper: ['#A ROLLS IT OUT TO #B', '#A STARTS THE MOVE FROM THE BACK', '#A KICKS IT DOWNFIELD TOWARDS #B'],
+  dribble: ['#A RUNS AT THE DEFENCE', '#A DRIVES FORWARD', '#A GLIDES PAST #B', '#A NUTMEGS #B!', '#A JINKS INSIDE #B', '#A SHOWS A BURST OF PACE', '#A TAKES ON #B... AND BEATS HIM', '#A CARRIES IT INTO SPACE', 'STEP-OVER FROM #A, PAST #B', '#A DROPS A SHOULDER AND GOES'],
+  box: ['#A DANCES INTO THE BOX!', '#A CUTS INTO THE AREA!', '#A BURSTS INTO THE BOX PAST #B!'],
+  slide: ['GREAT SLIDING TACKLE BY #A ON #B', '#A GOES TO GROUND AND WINS IT', 'SUPERB TIMING FROM #A TO DISPOSSESS #B', '#A SLIDES IN, CLEAN AS A WHISTLE'],
+  stand: ['#A STANDS HIS GROUND AND TAKES IT OFF #B', '#A NICKS IT OFF #B\'S TOE', '#A DISPOSSESSES #B', '#A SHOULDERS #B OFF THE BALL', '#B RUNS INTO #A AND LOSES IT'],
+  intercept: ['#A READS IT AND INTERCEPTS', '#A CUTS OUT THE PASS', 'POOR BALL - #A INTERCEPTS', '#A STEPS IN FRONT AND STEALS IT', '#A GETS A FOOT IN TO BLOCK THE PASS'],
+  header: ['#A HEADS IT AWAY', '#A RISES HIGHEST TO CLEAR', 'BIG HEADER FROM #A UNDER PRESSURE']
+};
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL', counter: 'COUNTER' };
 var PRESSING = { low: 'LOW BLOCK', mid: 'MID BLOCK', high: 'HIGH PRESS' };
 
@@ -179,7 +194,15 @@ LiveMatch.prototype = {
   },
   teamOf: function (id) { return this.teams[0].on.indexOf(id) >= 0 ? this.teams[0] : this.teams[1]; },
   progress: function (t, x) { return t.side ? (100 - x) / 100 : x / 100; },
-  say: function (m, t, cls) { this.log.unshift({ m: m, t: t, cls: cls || '' }); },
+  say: function (m, t, cls) { this.log.unshift({ m: m, t: t, cls: cls || '' }); if (this.log.length > 120) this.log.length = 100; },
+  // running commentary on the ordinary play (passes, dribbles, tackles) - words only, never changes the result
+  pbp: function (m, kind, a, b, chance) {
+    if (Math.random() > (chance == null ? 0.75 : chance)) return;
+    var A = a != null ? this.short(a) : '', B = b != null ? this.short(b) : '';
+    var L = PBP[kind]; if (!L) return;
+    var t = L[Math.floor(Math.random() * L.length)].replace('#A', A).replace('#B', B);
+    this.say(m, t, 'pbp');
+  },
   short: function (id) { var n = this.P(id).n.split(' '); return n.slice(1).join(' ') || n[0]; },
 
   // ---- one action ----
@@ -226,15 +249,16 @@ LiveMatch.prototype = {
       } else if (nearest != null && Math.random() < pTk) {
         this.st[def.side].tackles++;
         this.rate(att, carrier, -0.08); this.rate(def, nearest, def.slots[def.on.indexOf(nearest)] === 'D' ? 0.2 : 0.14);
-        if (Math.random() < 0.25) this.say(m, this.short(nearest) + ' TACKLES ' + this.short(carrier));
-        out = { kind: 'lost', from: from, to: { x: (b.x + nx) / 2, y: (b.y + ny) / 2 }, team: att.side };
+        var tkStyle = Math.random() < (def.slots[def.on.indexOf(nearest)] === 'D' ? 0.45 : 0.25) ? 'slide' : 'stand';
+        this.pbp(m, tkStyle, nearest, carrier, 0.85);
+        out = { kind: 'lost', from: from, to: { x: (b.x + nx) / 2, y: (b.y + ny) / 2 }, team: att.side, who: carrier, by: nearest, tackle: tkStyle };
         this.lastPass[att.side] = null;
         this.ball = { team: def.side, carrier: nearest, x: (b.x + nx) / 2, y: (b.y + ny) / 2 };
       } else {
         var into = !inBox && boxAt;
         this.rate(att, carrier, into ? 0.12 : 0.05);
-        if (nearest != null && Math.random() < (into ? 0.6 : 0.12)) this.say(m, into ? this.short(carrier) + ' DRIBBLES INTO THE BOX!' : this.short(carrier) + ' SKIPS PAST ' + this.short(nearest));
-        out = { kind: 'dribble', from: from, to: { x: nx, y: ny }, team: att.side };
+        this.pbp(m, into ? 'box' : 'dribble', carrier, nearest, into ? 0.9 : 0.6);
+        out = { kind: 'dribble', from: from, to: { x: nx, y: ny }, team: att.side, who: carrier, beat: nearest };
         this.lastAct = { kind: 'dribble', to: carrier };
         this.ball = { team: att.side, carrier: carrier, x: nx, y: ny };
       }
@@ -284,12 +308,13 @@ LiveMatch.prototype = {
           this.st[att.side].corners++;
           this.say(m, this.short(best) + ' HEADS IT BEHIND. CORNER.');
           this.setPiece = { kind: 'corner', team: att.side };
-          out = { kind: 'lost', from: from, to: { x: tp.x, y: tp.y }, team: att.side };
+          out = { kind: 'lost', from: from, to: { x: tp.x, y: tp.y }, team: att.side, who: carrier, by: best, tackle: 'header', pass: 'cross' };
           this.ball = { team: att.side, carrier: carrier, x: att.side ? 1 : 99, y: b.y < 32 ? 1 : 63 };
         } else {
           this.st[def.side].tackles++;
-          out = { kind: 'lost', from: from, to: { x: mx, y: my }, team: att.side };
-          if (Math.random() < 0.15) this.say(m, this.short(best) + ' WINS THE BALL');
+          var high = dist > 25 && Math.random() < 0.6;
+          out = { kind: 'lost', from: from, to: { x: mx, y: my }, team: att.side, who: carrier, by: best, tackle: high ? 'header' : 'intercept', pass: dist > 25 ? 'long' : 'short' };
+          this.pbp(m, high ? 'header' : 'intercept', best, carrier, 0.6);
           this.rate(att, carrier, -0.12); this.rate(def, best, def.slots[def.on.indexOf(best)] === 'D' ? 0.2 : 0.14);
           this.lastPass[att.side] = null;
           this.ball = { team: def.side, carrier: best, x: mx, y: my };
@@ -297,11 +322,17 @@ LiveMatch.prototype = {
       } else {
         this.st[att.side].passes++; this.st[att.side].ok++;
         var wide = Math.abs(b.y - 32) > 18, tbox = this.progress(att, tp.x) > 0.84 && Math.abs(tp.y - 32) < 20;
-        out = { kind: 'pass', from: from, to: { x: tp.x, y: tp.y }, team: att.side };
         this.rate(att, carrier, dist > 25 ? 0.06 : 0.03);
         this.lastPass[att.side] = carrier;
         this.lastAct = { kind: 'pass', from: carrier, to: to, cross: tbox && (wide || dist > 25) };
-        if (this.lastAct.cross && Math.random() < 0.2) this.say(m, this.short(carrier) + ' CROSSES INTO THE BOX...');
+        // what sort of pass it was, for the commentary and the animation
+        var fwdBy = att.side ? b.x - tp.x : tp.x - b.x, ptype = this.lastAct.cross ? 'cross'
+          : att.slots[att.on.indexOf(carrier)] === 'G' ? 'keeper'
+          : Math.abs(tp.y - b.y) > 26 && dist > 28 ? 'switch'
+          : fwdBy > 14 && this.progress(att, tp.x) > 0.68 && att.slots[att.on.indexOf(to)] !== 'D' ? 'through'
+          : dist > 26 ? 'long' : fwdBy < -4 ? 'back' : 'short';
+        out = { kind: 'pass', from: from, to: { x: tp.x, y: tp.y }, team: att.side, who: carrier, rec: to, pass: ptype };
+        this.pbp(m, ptype, carrier, to, ptype === 'short' || ptype === 'back' ? 0.45 : 0.85);
         this.ball = { team: att.side, carrier: to, x: tp.x + (att.side ? -2 : 2), y: tp.y };
       }
     }
@@ -483,7 +514,7 @@ LiveMatch.prototype = {
       this.say(m, (card === 'red2' ? 'SECOND YELLOW! ' : 'RED CARD! ') + name + ' IS SENT OFF!', 'red');
       this.sendOff(def, offender);
     }
-    var out = { kind: 'foul', from: from, to: { x: x, y: y }, team: att.side, card: card, offender: offender };
+    var out = { kind: 'foul', from: from, to: { x: x, y: y }, team: att.side, card: card, offender: offender, victim: victim, by: offender, who: victim };
     this.ball = { team: att.side, carrier: victim, x: x, y: y };
     this.lastPass[att.side] = null;
     if (inBox) {

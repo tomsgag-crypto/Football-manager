@@ -586,7 +586,7 @@ var UI = (function () {
 
     // ---- drawing ----
     var ctx = cv.getContext('2d'), W = 0, Hh = 0, u = 1, ox = 0, oy = 0, portrait = true, dpr = window.devicePixelRatio || 1;
-    var dp = {}, lines = [], flight = null, last = performance.now(), acc = 0;
+    var dp = {}, lines = [], flight = null, last = performance.now(), acc = 0, lastBall = null;
     function size() {
       var r = wrap.getBoundingClientRect(); W = r.width; Hh = r.height;
       cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -611,30 +611,115 @@ var UI = (function () {
       var c = S(50, 32); ctx.beginPath(); ctx.arc(c[0], c[1], 9 * u, 0, 7); ctx.stroke();
       ctx.fillStyle = '#fff'; rect(-2, 28.3, 0, 35.7, true); rect(100, 28.3, 102, 35.7, true);
     }
-    function figure(x, y, col, t, phase, moving, label, labCol, hurt, booked) {
-      var p = S(x, y), hgt = u * 3.8, lw = Math.max(1.6, u * 0.38), sw = moving ? Math.sin(t / 90 + phase) * 0.5 : 0.1;
-      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], u * 1.3, u * 0.5, 0, 0, 7); ctx.fill();
-      var hip = [p[0], p[1] - hgt * 0.45], neck = [p[0], p[1] - hgt * 0.82];
+    // ---- stick figures: a jointed skeleton (knees, elbows) driven by a running cycle and action poses ----
+    // pose: {k: 'kick'|'big'|'volley'|'overhead'|'header'|'slide'|'lunge'|'fall'|'stumble'|'dive'|'cheer', s: start, d: duration, dir: ±1, dy}
+    function limb(ox, oy, a1, l1, a2, l2, face) {
+      // angles from straight down, positive = towards where the player faces
+      var kx = ox + face * Math.sin(a1) * l1, ky = oy + Math.cos(a1) * l1;
+      return [kx, ky, kx + face * Math.sin(a2) * l2, ky + Math.cos(a2) * l2];
+    }
+    function figure(x, y, col, t, d, label, labCol, hurt, booked) {
+      var p = S(x, y), hgt = u * 3.8, lw = Math.max(1.6, u * 0.36);
       var legs = col.s || col.c; col = col.c || col;
-      ctx.strokeStyle = legs; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.beginPath();
-      ctx.moveTo(hip[0], hip[1]); ctx.lineTo(p[0] + Math.sin(sw) * hgt * 0.4, p[1]);
-      ctx.moveTo(hip[0], hip[1]); ctx.lineTo(p[0] - Math.sin(sw) * hgt * 0.4, p[1]);
-      ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath();
-      ctx.moveTo(hip[0], hip[1]); ctx.lineTo(neck[0], neck[1]);
-      ctx.moveTo(neck[0], neck[1] + hgt * 0.06); ctx.lineTo(neck[0] - Math.cos(sw) * hgt * 0.3, neck[1] + hgt * 0.3);
-      ctx.moveTo(neck[0], neck[1] + hgt * 0.06); ctx.lineTo(neck[0] + Math.cos(sw) * hgt * 0.3, neck[1] + hgt * 0.3);
-      ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(neck[0], neck[1] - hgt * 0.13, hgt * 0.13, 0, 7); ctx.fill();
+      var face = d.face || 1, spd = Math.min(1, d.spd || 0), ph = d.ph || 0;
+      // default: running cycle (or standing about, shifting weight)
+      var A = 0.12 + spd * 0.62, sw = Math.sin(ph), cw = Math.cos(ph);
+      var L1 = A * sw, L2 = L1 - (0.15 + spd * 0.9) * Math.max(0, cw);
+      var R1 = -A * sw, R2 = R1 - (0.15 + spd * 0.9) * Math.max(0, -cw);
+      var aL = -A * 0.9 * sw, aR = A * 0.9 * sw, fL = aL + 0.5 + spd * 0.9, fR = aR + 0.5 + spd * 0.9;
+      var tilt = spd * 0.28, lift = spd * Math.abs(Math.sin(ph)) * hgt * 0.05, rot = 0, ground = false;
+      if (spd < 0.08) { var br = Math.sin(t / 700 + d.seed * 6) * 0.05; L1 = 0.1 + br; L2 = 0.05; R1 = -0.1 + br; R2 = -0.05; aL = -0.15; aR = 0.15; fL = 0.1; fR = 0.35; tilt = 0.03; }
+      var po = d.pose, f = 0;
+      if (po) { f = (t - po.s) / po.d; if (f >= 1 || f < 0) { d.pose = null; po = null; } else { if (po.dir) face = po.dir; } }
+      if (po) {
+        var e = Math.sin(Math.PI * f);
+        if (po.k === 'kick' || po.k === 'big' || po.k === 'volley') {
+          // plant one foot, swing the other back then through; arms out for balance
+          var big = po.k !== 'kick' ? 1.35 : 1, swing = f < 0.4 ? -0.9 * big * (f / 0.4) : -0.9 * big + (2.1 * big) * Math.min(1, (f - 0.4) / 0.35);
+          if (po.k === 'volley') swing += 0.5 * e;
+          R1 = -0.08; R2 = -0.02; L1 = swing; L2 = swing - (f < 0.5 ? 1.0 * (f / 0.5) : 1.0 * (1 - (f - 0.5) / 0.5)) * 0.9;
+          aL = -1.3 * e; fL = aL - 0.3; aR = 1.1 * e; fR = aR + 0.4; tilt = (f < 0.5 ? 0.15 : -0.22 * big) * e + 0.05; lift = 0;
+        } else if (po.k === 'overhead') {
+          // bicycle kick: up in the air, flat on the back, legs scissoring over the top
+          lift = e * hgt * 0.55; rot = -2.2 * Math.min(1, f * 2.2); tilt = 0;
+          L1 = -0.5 + 2.6 * f; L2 = L1 - 0.2; R1 = 0.6 - 0.8 * f; R2 = R1 - 0.7; aL = -1.6; fL = -1.6; aR = 1.2; fR = 1.4;
+          if (f > 0.7) { rot = -2.2 * (1 - (f - 0.7) / 0.3) * 0.6 - 1.3 * ((f - 0.7) / 0.3); lift = e * hgt * 0.3; ground = f > 0.85; }
+        } else if (po.k === 'header') {
+          // leap, arms up, head snaps forward
+          lift = e * hgt * 0.38; L1 = 0.35; L2 = -0.4; R1 = 0.15; R2 = -0.6; aL = -2.4 + e * 0.4; fL = aL - 0.3; aR = 2.2 - e * 0.3; fR = aR + 0.3;
+          tilt = f < 0.55 ? -0.25 * (f / 0.55) : -0.25 + 0.75 * ((f - 0.55) / 0.45);
+        } else if (po.k === 'slide') {
+          // slide tackle: drop to the ground, front leg out along the grass, arm trailing
+          var dn = Math.min(1, f / 0.25), up = f > 0.75 ? (f - 0.75) / 0.25 : 0, g = dn * (1 - up);
+          rot = -1.0 * g; lift = -hgt * 0.3 * g; tilt = 0;
+          L1 = 0.45 * g; L2 = L1 + 0.05 * g; R1 = -0.1 * g; R2 = R1 - 1.3 * g; aL = -2.2 * g; fL = aL + 0.2 * g; aR = 0.6 * g; fR = aR + 0.6 * g;
+          ground = g > 0.5;
+        } else if (po.k === 'lunge') {
+          // standing tackle: wide stance, reaching leg in, body over it
+          L1 = 1.0 * e + 0.05; L2 = L1 - 0.15 * e; R1 = -0.55 * e; R2 = R1 + 0.3 * e; tilt = 0.45 * e; aL = -0.9 * e; fL = aL + 0.4; aR = 0.6 * e; fR = aR + 0.8; lift = -hgt * 0.1 * e;
+        } else if (po.k === 'fall') {
+          // brought down: topple over, lie there for a moment, get back up
+          var g2 = f < 0.25 ? f / 0.25 : f > 0.8 ? 1 - (f - 0.8) / 0.2 : 1;
+          rot = 1.45 * g2; lift = -hgt * 0.4 * g2; tilt = 0; L1 = 0.2; L2 = 0.4 * g2; R1 = -0.2 * g2; R2 = -0.6 * g2; aL = -1.4 * g2; fL = aL - 0.4; aR = 1.8 * g2; fR = aR; ground = g2 > 0.6;
+        } else if (po.k === 'stumble') {
+          // beaten for pace or skill: twisted round, off balance
+          tilt = -0.45 * e; L1 = 0.5 * e; L2 = L1 + 0.2; R1 = -0.4 * e; R2 = R1 - 0.3; aL = -1.6 * e; fL = aL - 0.3; aR = 1.4 * e; fR = aR + 0.4; lift = 0;
+        } else if (po.k === 'dive') {
+          // keeper flings himself sideways (up or down the screen)
+          lift = e * hgt * 0.3; rot = (po.dy || 1) * 1.4 * Math.min(1, f * 2.2) * (f > 0.8 ? (1 - f) / 0.2 : 1); tilt = 0;
+          L1 = 0.2; L2 = 0.1; R1 = -0.3; R2 = -0.5; aL = -2.8; fL = -2.9; aR = 2.8; fR = 2.9;
+        } else if (po.k === 'cheer') {
+          // goal! jumping with both arms in the air
+          var j = Math.abs(Math.sin(f * Math.PI * 4));
+          lift = j * hgt * 0.2; L1 = 0.25 * j; L2 = -0.5 * j; R1 = -0.15; R2 = -0.6 * j; aL = -2.7; fL = -2.9; aR = 2.6; fR = 2.9; tilt = -0.1;
+        }
+      }
+      var bx = p[0], by = p[1] - lift;
+      // shadow on the grass (stays on the ground when he jumps)
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p[0] + (rot ? face * Math.sin(rot) * hgt * 0.3 : 0), p[1], u * (ground ? 2.2 : 1.3), u * 0.5, 0, 0, 7); ctx.fill();
+      var thigh = hgt * 0.24, shin = hgt * 0.23, torso = hgt * 0.36, upA = hgt * 0.17, foA = hgt * 0.16;
+      ctx.save(); ctx.translate(bx, by); if (rot) { ctx.translate(0, -hgt * 0.45); ctx.rotate(face * rot); ctx.translate(0, hgt * 0.45); }
+      var hipY = -(thigh + shin) * 0.97, nx = face * Math.sin(tilt) * torso, ny = hipY - Math.cos(tilt) * torso;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = lw;
+      // far leg and arm a touch darker so the figure has depth
+      function seg(c, pts, ox, oy) { ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pts[0], pts[1]); ctx.lineTo(pts[2], pts[3]); ctx.stroke(); }
+      var shA = [nx * 0.92, ny + torso * 0.08];
+      seg(shade(legs), limb(0, hipY, R1, thigh, R2, shin, face), 0, hipY);
+      seg(shade(col), limb(shA[0], shA[1], aR, upA, fR, foA, face), shA[0], shA[1]);
+      ctx.strokeStyle = col; ctx.lineWidth = lw * 1.35; ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(nx, ny); ctx.stroke(); ctx.lineWidth = lw;
+      seg(legs, limb(0, hipY, L1, thigh, L2, shin, face), 0, hipY);
+      seg(col, limb(shA[0], shA[1], aL, upA, fL, foA, face), shA[0], shA[1]);
+      var hx = nx + face * Math.sin(tilt) * hgt * 0.12, hy = ny - Math.cos(tilt) * hgt * 0.12;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx, hy, hgt * 0.12, 0, 7); ctx.fill();
+      ctx.restore();
+      var top = [bx, by + hipY - torso - hgt * 0.1];
       if (label != null) {
         // rating tag: big enough to read on a phone, on a dark backing so it stands out from the grass
-        var fsz = Math.max(15, Math.round(u * 3.4)), ly = neck[1] - hgt * 0.36;
+        var fsz = Math.max(15, Math.round(u * 3.4)), ly = Math.min(top[1], p[1] - hgt * 1.15);
         ctx.font = fsz + "px VT323, monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         var tw = ctx.measureText(label).width;
-        ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(neck[0] - tw / 2 - 2, ly - fsz * 0.78, tw + 4, fsz * 0.92);
-        ctx.fillStyle = labCol; ctx.fillText(label, neck[0], ly);
+        ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p[0] - tw / 2 - 2, ly - fsz * 0.78, tw + 4, fsz * 0.92);
+        ctx.fillStyle = labCol; ctx.fillText(label, p[0], ly);
       }
-      if (hurt) { ctx.fillStyle = '#ff7777'; ctx.fillText('+', neck[0] + hgt * 0.35, neck[1]); }
-      if (booked) { ctx.fillStyle = '#ffee33'; ctx.fillRect(neck[0] + hgt * 0.32, neck[1] - hgt * 0.15, u * 1.1, u * 1.5); }
+      if (hurt) { ctx.fillStyle = '#ff7777'; ctx.fillText('+', p[0] + hgt * 0.35, p[1] - hgt * 0.8); }
+      if (booked) { ctx.fillStyle = '#ffee33'; ctx.fillRect(p[0] + hgt * 0.32, p[1] - hgt * 0.95, u * 1.1, u * 1.5); }
+    }
+    var shadeCache = {};
+    function shade(c) {
+      if (shadeCache[c]) return shadeCache[c];
+      var m2 = /^#([0-9a-f]{6})$/i.exec(c);
+      if (!m2) return (shadeCache[c] = c);
+      var n = parseInt(m2[1], 16), r = (n >> 16) * 0.72 | 0, g = ((n >> 8) & 255) * 0.72 | 0, b = (n & 255) * 0.72 | 0;
+      return (shadeCache[c] = 'rgb(' + r + ',' + g + ',' + b + ')');
+    }
+    // set an action pose on a player, facing the way the action goes (screen left/right)
+    function pose(id, k, dur, toward, extra) {
+      if (id == null) return;
+      var d = dp[id]; if (!d) return;
+      var o = { k: k, s: performance.now(), d: dur / Math.sqrt(speed) };
+      if (toward) { var a = S(d.x, d.y), b = S(toward.x, toward.y); if (Math.abs(b[0] - a[0]) > 2) o.dir = b[0] > a[0] ? 1 : -1; }
+      for (var q in extra || {}) o[q] = extra[q];
+      d.pose = o;
     }
     function teamColour(t, slot) { return slot === 'G' ? KIT[t.side].gk : KIT[t.side]; }
     function mrCol(t, id) {
@@ -654,20 +739,44 @@ var UI = (function () {
         ctx.setLineDash(l.kind === 'pass' ? [u, u * 0.8] : l.kind === 'dribble' ? [u * 0.3, u * 0.6] : []);
         ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
       });
+      var ballScr = lastBall;
       [H, A].forEach(function (tm) {
         tm.on.forEach(function (id, i) {
           var tp = tm.pos[id]; if (!tp) return;
-          var d = dp[id] || (dp[id] = { x: tp.x, y: tp.y }), k = Math.min(1, dt * 3.2);
-          var moving = Math.abs(tp.x - d.x) + Math.abs(tp.y - d.y) > 0.4;
+          var d = dp[id] || (dp[id] = { x: tp.x, y: tp.y, ph: Math.random() * 6, seed: Math.random(), stride: 0.88 + Math.random() * 0.24, face: tm.side ? -1 : 1, spd: 0 }), k = Math.min(1, dt * 3.2);
+          var ox0 = d.x, oy0 = d.y;
           d.x += (tp.x - d.x) * k; d.y += (tp.y - d.y) * k;
-          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, id, moving, tm.mr[id].toFixed(1), tm.user ? mrCol(tm, id) : 'rgba(255,255,255,.7)', !!tm.injured[id], !!tm.yel[id]);
+          // speed (pitch units a second) drives the running cycle; face the way he runs, or the ball when standing
+          var v = dt > 0 ? Math.hypot(d.x - ox0, d.y - oy0) / dt : 0;
+          d.spd += (Math.min(1, v / 14) - d.spd) * Math.min(1, dt * 6);
+          d.ph += dt * (4 + d.spd * 11) * d.stride * speed;
+          var s0 = S(ox0, oy0), s1 = S(d.x, d.y);
+          if (Math.abs(s1[0] - s0[0]) > 0.15 * u * dt * 60) d.face = s1[0] > s0[0] ? 1 : -1;
+          else if (d.spd < 0.1 && ballScr) d.face = ballScr[0] > s1[0] ? 1 : -1;
+          figure(d.x, d.y, teamColour(tm, tm.slots[i]), t, d, tm.mr[id].toFixed(1), tm.user ? mrCol(tm, id) : 'rgba(255,255,255,.7)', !!tm.injured[id], !!tm.yel[id]);
         });
       });
-      // ball
-      var bx, by;
-      if (flight && t < flight.end) { var f = (t - flight.start) / (flight.end - flight.start); bx = flight.from.x + (flight.to.x - flight.from.x) * f; by = flight.from.y + (flight.to.y - flight.from.y) * f; }
-      else { var cp = dp[m.ball.carrier] || m.ball; bx = cp.x + (m.ball.team ? -1 : 1); by = cp.y + 0.6; }
-      var bp = S(bx, by); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bp[0], bp[1], Math.max(2.5, u * 0.7), 0, 7); ctx.fill();
+      // ball: rolls along the grass, or is lifted in an arc (crosses, long balls) with its shadow underneath
+      var bx, by, hgtB = 0, bp;
+      var dribbling = flight && flight.kind === 'dribble' && t < flight.end;
+      if (flight && t < flight.end && !dribbling) {
+        var f = (t - flight.start) / (flight.end - flight.start), fe = flight.lofted ? f : 1 - (1 - f) * (1 - f);
+        bx = flight.from.x + (flight.to.x - flight.from.x) * fe; by = flight.from.y + (flight.to.y - flight.from.y) * fe;
+        hgtB = flight.lofted ? Math.sin(Math.PI * f) * flight.lofted * u : 0;
+        bp = S(bx, by);
+      } else {
+        // at the carrier's feet, a step in front of him; little touches when he's running with it
+        var cd = dp[m.ball.carrier];
+        if (cd) {
+          var cs1 = S(cd.x, cd.y), touch = cd.spd > 0.15 ? (0.7 + 0.6 * Math.abs(Math.sin(cd.ph * 0.5))) : 0.8;
+          bp = [cs1[0] + (cd.face || 1) * u * touch, cs1[1] + u * 0.2];
+        } else bp = S(m.ball.x, m.ball.y);
+      }
+      lastBall = bp;
+      var br2 = Math.max(2.5, u * 0.7) * (1 + hgtB / (u * 30));
+      if (hgtB > 0.5) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bp[0], bp[1], br2, br2 * 0.5, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bp[0], bp[1] - hgtB, br2, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.stroke();
       if (banner && t < banner.until) {
         ctx.font = Math.round(Math.min(W, Hh) / 5) + 'px VT323, monospace'; ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText(banner.text, W / 2 + 3, Hh / 2 + 3);
@@ -683,13 +792,18 @@ var UI = (function () {
       drawStats(statsBox, m.stats(), KIT);
       statsBox.appendChild(h('div', { 'class': 'small c center' }, 'TAP FOR FULL STATS ►'));
       comm.innerHTML = '';
-      m.log.slice(0, 2).forEach(function (l, i) { comm.appendChild(h('div', { 'class': (l.cls || '') + (i ? ' dim' : '') }, l.m + "' " + l.t)); });
+      m.log.slice(0, 16).forEach(function (l, i) { comm.appendChild(h('div', { 'class': (l.cls || '') + (i ? ' old' : ''), style: i > 2 ? 'opacity:' + Math.max(0.3, 1 - (i - 2) * 0.08) : '' }, l.m + "' " + l.t)); });
     }
     function doStep(t) {
       var out = m.step(); if (!out) return;
       if (out.layFrom) lines.push({ kind: 'pass', from: out.layFrom, to: out.from, born: t });
       out.born = t; lines.push(out);
-      flight = { from: out.from, to: out.to, start: t, end: t + (out.kind === 'dribble' ? 650 : 450) / speed };
+      var dist = Math.hypot(out.to.x - out.from.x, out.to.y - out.from.y);
+      var lofted = out.pass === 'cross' || out.pass === 'switch' || out.pass === 'long' || (out.pass === 'keeper' && dist > 30) ? Math.min(9, 2 + dist * 0.16)
+        : (out.kind === 'shot' || out.kind === 'goal') && out.type === 'long' && out.over ? 4 : out.fromCorner ? 7 : 0;
+      var fdur = out.kind === 'dribble' ? 650 : out.kind === 'shot' || out.kind === 'goal' ? 380 : Math.min(800, 300 + dist * (lofted ? 11 : 7));
+      flight = { from: out.fromCorner || out.from, to: out.to, start: t, end: t + fdur / speed, lofted: lofted, kind: out.kind };
+      animate(out);
       var dur = 0;
       if ((out.kind === 'goal' || out.kind === 'shot') && CUTS() && out.shooter != null) {
         cs = makeCut(out, t); dur = cs.dur; holdUntil = t + dur;
@@ -722,6 +836,32 @@ var UI = (function () {
         if (ut.subsLeft && ut.on.indexOf(id) >= 0) openPanel(id, m.P(id).n + ' IS INJURED. CHOOSE A SUB.');
       }
       if (m.done) { if (cs) cs.finishAfter = true; else finish(); }
+    }
+    // body language for each action
+    function animate(o) {
+      var dir = o.to, BIG = { cross: 1, switch: 1, long: 1, keeper: 1 };
+      if (o.kind === 'pass') pose(o.who, BIG[o.pass] ? 'big' : 'kick', BIG[o.pass] ? 520 : 400, dir);
+      else if (o.kind === 'dribble') { if (o.beat != null && Math.random() < 0.6) pose(o.beat, 'stumble', 600, o.from); }
+      else if (o.kind === 'lost') {
+        if (o.pass) pose(o.who, o.pass === 'long' || o.pass === 'cross' ? 'big' : 'kick', 420, dir);
+        var tk = o.tackle;
+        if (tk === 'slide') { pose(o.by, 'slide', 750, o.from); if (Math.random() < 0.45) pose(o.who, 'fall', 1000, o.to); else pose(o.who, 'stumble', 600, o.to); }
+        else if (tk === 'stand') { pose(o.by, 'lunge', 520, o.from); if (Math.random() < 0.5) pose(o.who, 'stumble', 550, o.to); }
+        else if (tk === 'header') pose(o.by, 'header', 600, o.from);
+        else if (tk === 'intercept') pose(o.by, Math.random() < 0.4 ? 'slide' : 'lunge', 600, o.from);
+      } else if (o.kind === 'foul') {
+        pose(o.offender, Math.random() < 0.55 ? 'slide' : 'lunge', 700, o.to);
+        pose(o.victim, 'fall', 1300, o.to);
+      } else if (o.kind === 'shot' || o.kind === 'goal') {
+        var ty = o.type, sh = o.shooter;
+        if (o.fromCorner) pose(o.crosser, 'big', 520, o.to);
+        pose(sh, ty === 'header' ? 'header' : ty === 'overhead' ? 'overhead' : ty === 'volley' ? 'volley' : ty === 'long' || ty === 'freekick' ? 'big' : 'kick', ty === 'overhead' ? 900 : 520, o.to);
+        if (o.keeper != null && dp[o.keeper] && (o.res === 'saved' || o.kind === 'goal') && Math.random() < 0.85) {
+          var kd = dp[o.keeper], ks = S(kd.x, kd.y), ts = S(o.to.x, o.to.y + (Math.random() - 0.5) * 6);
+          pose(o.keeper, 'dive', 700, null, { dy: ts[1] > ks[1] ? 1 : -1, dir: ts[1] > ks[1] ? 1 : -1 });
+        }
+        if (o.kind === 'goal' && o.og == null) setTimeout(function () { pose(sh, 'cheer', 1800, null); }, 420 / speed);
+      }
     }
     function goalFx() {
       document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash');
