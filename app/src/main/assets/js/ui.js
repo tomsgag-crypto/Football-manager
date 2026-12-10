@@ -996,11 +996,18 @@ var UI = (function () {
           withCode(function (code) {
             var name = 'football-manager-' + G.userClub().name.replace(/[^A-Za-z0-9]+/g, '-') + '-' + G.S.season + '-wk' + G.S.week + '.txt';
             if (window.Android && Android.shareFile) { Android.shareFile(name, code); out.textContent = 'CHOOSE WHERE TO SAVE IT (E.G. FILES OR DRIVE).'; return; }
-            try {
+            var viaClaude = window.claude && claude.use ? claude.use('downloads') : Promise.resolve(null);
+            var plain = function () { try {
               var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = name;
               document.body.appendChild(a); a.click(); a.remove();
               out.textContent = 'SAVED AS ' + name + ' (CHECK YOUR DOWNLOADS). IF NOTHING DOWNLOADED, USE COPY CODE INSTEAD.';
-            } catch (e) { out.textContent = 'DOWNLOAD BLOCKED HERE - USE COPY CODE INSTEAD.'; }
+            } catch (e) { out.textContent = 'DOWNLOAD BLOCKED HERE - USE COPY CODE INSTEAD.'; } };
+            out.textContent = 'SAVING...';
+            Promise.race([viaClaude, new Promise(function (r) { setTimeout(function () { r(null); }, 3000); })]).then(function (dl) {
+              if (!dl) return plain();
+              dl.save({ filename: name, data: code }).then(function () { out.textContent = 'SAVED AS ' + name + ' (CHECK YOUR DOWNLOADS).'; },
+                function () { out.textContent = 'THE FILE WASN\'T SAVED - TRY AGAIN, OR USE COPY CODE.'; });
+            });
           });
         }),
         btn('COPY CODE', function () {
