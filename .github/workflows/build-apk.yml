@@ -42,7 +42,9 @@ jobs:
         run: cp app/build/outputs/apk/release/app-release.apk FootballManager.apk
 
       - name: Version file for the in-app UPDATE button
-        run: echo '{"build": ${{ github.run_number }}, "version": "0.1.${{ github.run_number }}"}' > version.json
+        run: |
+          echo "{\"build\": ${{ github.run_number }}, \"version\": \"0.1.${{ github.run_number }}\"}" > version.json
+          cat version.json
 
       - name: Publish to the fixed download link
         env:
