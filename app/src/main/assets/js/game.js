@@ -30,7 +30,7 @@ var G = (function () {
   }
   function wage(p) { return Math.max(500, Math.round(12000 * Math.pow(1.11, p.r - 60) / 50) * 50); }
   function tvPerWeek(league) {
-    return { ENG1: 2200000, ENG2: 250000, ENG3: 60000, ENG4: 35000 }[league.id] || 1500000;
+    return { ENG1: 2200000, ENG2: 250000, ENG3: 60000, ENG4: 35000, NED1: 350000, ESP2: 180000, ITA2: 160000, GER2: 260000, FRA2: 140000, NED2: 40000 }[league.id] || 1500000;
   }
   function ticketPrice(league) { return { 1: 45, 2: 30, 3: 24, 4: 20 }[league.tier] || 40; }
 
@@ -225,26 +225,31 @@ var G = (function () {
     S = { v: 2, manager: manager || 'MANAGER', season: 2026, week: 0, nextId: 1, clubs: [], players: {}, leagues: {}, user: null, news: [], history: [],
       cups: {}, offers: [], transfers: [], trophies: [], board: { conf: 60, target: null } };
     LEAGUE_DATA.forEach(function (ld) {
-      var lg = { id: ld.id, name: ld.name, country: ld.country, tier: ld.tier, nat: ld.nat, clubs: [], rounds: [], table: {} };
-      ld.clubs.split(',').forEach(function (c) {
-        var bits = c.split(':'), str = +bits[1];
-        var club = { id: S.clubs.length, name: bits[0], str: str, league: ld.id, squad: [], xi: null, formation: '4-4-2',
-          cash: 0, budget: 0, stadium: Math.round(3000 + Math.pow(Math.max(0, str - 40), 2.05) * 25), stadLevel: 0,
-          lastGate: 0, fin: { gate: 0, tv: 0, wages: 0, prize: 0, transfers: 0, other: 0 } };
-        club.stadium = Math.round(club.stadium / 100) * 100;
-        club.fans = Math.round(club.stadium * 1.08); club.facil = 0; club.build = null;
-        S.clubs.push(club);
-        lg.clubs.push(club.id);
-        makeSquad(club, ld.nat);
-        club.budget = roundMoney(1e6 * Math.pow(1.178, str - 60) * 0.8 * rand(0.8, 1.2));
-        club.cash = roundMoney(club.budget * 1.5 + wageBill(club) * 10);
-      });
+      var lg = newLeague(ld);
+      ld.clubs.split(',').forEach(function (c) { var bits = c.split(':'); lg.clubs.push(makeClub(ld, bits[0], +bits[1]).id); });
       S.leagues[ld.id] = lg;
     });
     startSeason();
     S.clubs.forEach(assignRoles);
     return S;
   }
+  function newLeague(ld) { return { id: ld.id, name: ld.name, short: ld.short, country: ld.country, tier: ld.tier, nat: ld.nat, clubs: [], rounds: [], table: {} }; }
+  function makeClub(ld, name, str) {
+    var club = { id: S.clubs.length, name: name, str: str, league: ld.id, squad: [], xi: null, formation: '4-4-2',
+      cash: 0, budget: 0, stadium: Math.round(3000 + Math.pow(Math.max(0, str - 40), 2.05) * 25), stadLevel: 0,
+      lastGate: 0, fin: { gate: 0, tv: 0, wages: 0, prize: 0, transfers: 0, other: 0 } };
+    if (RESERVES.indexOf(name) >= 0) { club.res = 1; club.stadium = 3000; }
+    club.stadium = Math.round(club.stadium / 100) * 100;
+    club.fans = Math.round(club.stadium * 1.08); club.facil = 0; club.build = null;
+    S.clubs.push(club);
+    makeSquad(club, ld.nat);
+    club.budget = roundMoney(1e6 * Math.pow(1.178, str - 60) * 0.8 * rand(0.8, 1.2));
+    club.cash = roundMoney(club.budget * 1.5 + wageBill(club) * 10);
+    return club;
+  }
+  // a league table without reserve sides (they can't go up)
+  function promoTable(id, t) { return (t || sortedTable(S.leagues[id])).filter(function (c) { return !S.clubs[c].res; }); }
+  function swapCount(id, dir) { var sw = SWAPS.filter(function (x) { return x[dir === 'down' ? 0 : 1] === id; })[0]; return sw ? sw[2] : 0; }
 
   // ---------- fixtures and tables ----------
   function roundRobin(ids) {
@@ -462,7 +467,7 @@ var G = (function () {
   // Expected goals from the strength gap; home side gets a small boost
   function expectedGoals(sh, sa) {
     var d = sh + 2.5 - sa;
-    return [clamp(1.35 * Math.exp(d / 13), 0.2, 4.5), clamp(1.1 * Math.exp(-d / 13), 0.15, 4)];
+    return [clamp(1.35 * Math.exp(d / 18), 0.2, 4), clamp(1.1 * Math.exp(-d / 18), 0.15, 3.5)];
   }
   function pickScorer(xi) {
     var w = xi.map(function (id) { var p = S.players[id]; return { G: 0.05, D: 1, M: 3, F: 4 }[p.p] * (p.r / 60); });
@@ -623,26 +628,40 @@ var G = (function () {
   // ---------- cups ----------
   var CUPS = {
     // FA Cup like the real one: League One and Two clubs from November, Premier League and Championship join in the third round in early January
-    FA: { name: 'FA CUP', weeks: [14, 18, 22, 26, 31, 35, 40, 46], win: 100000,
+    FA: { name: 'FA CUP', country: 'ENGLAND', weeks: [14, 18, 22, 26, 31, 35, 40, 46], win: 100000,
       labels: ['FIRST ROUND', 'SECOND ROUND', 'THIRD ROUND', 'FOURTH ROUND', 'FIFTH ROUND', 'QUARTER-FINAL', 'SEMI-FINAL', 'FINAL'] },
-    LC: { name: 'LEAGUE CUP', weeks: [3, 6, 10, 15, 19, 23, 28], win: 50000 },
+    LC: { name: 'LEAGUE CUP', country: 'ENGLAND', weeks: [3, 6, 10, 15, 19, 23, 28], win: 50000 },
     UCL: { name: 'CHAMPIONS LEAGUE', short: 'CHAMPIONS LG', euro: true, md: [6, 8, 11, 13, 16, 18, 24, 25], ko: [[28, 29], [31, 32], [35, 36], [38, 39]], final: 47, money: 1 },
     UEL: { name: 'EUROPA LEAGUE', short: 'EUROPA LG', euro: true, md: [6, 8, 11, 13, 16, 18, 24, 25], ko: [[28, 29], [31, 32], [35, 36], [38, 39]], final: 47, money: 0.35 },
     UECL: { name: 'CONFERENCE LEAGUE', short: 'CONFERENCE LG', euro: true, md: [11, 12, 14, 17, 19, 20], ko: [[28, 29], [31, 32], [35, 36], [38, 39]], final: 47, money: 0.15 },
     EC: { name: 'EUROPEAN CUP', weeks: [12, 22, 32, 43], win: 3000000, euro: true, legacy: true },
     UC: { name: 'UEFA CUP', weeks: [12, 22, 32, 43], win: 1500000, euro: true, legacy: true },
     CW: { name: "CUP WINNERS' CUP", weeks: [22, 32, 43], win: 1000000, euro: true, legacy: true },
-    PO2: { name: 'CHAMPIONSHIP PLAY-OFFS', weeks: [47, 48, 49], win: 2000000, po: 'ENG2' },
-    PO3: { name: 'LEAGUE ONE PLAY-OFFS', weeks: [47, 48, 49], win: 500000, po: 'ENG3' },
-    PO4: { name: 'LEAGUE TWO PLAY-OFFS', weeks: [47, 48, 49], win: 200000, po: 'ENG4' }
+    PO2: { name: 'CHAMPIONSHIP PLAY-OFFS', short: 'CHAMP PLAY-OFFS', country: 'ENGLAND', weeks: [47, 48, 49], win: 2000000, po: 'ENG2' },
+    PO3: { name: 'LEAGUE ONE PLAY-OFFS', short: 'L1 PLAY-OFFS', country: 'ENGLAND', weeks: [47, 48, 49], win: 500000, po: 'ENG3' },
+    PO4: { name: 'LEAGUE TWO PLAY-OFFS', short: 'L2 PLAY-OFFS', country: 'ENGLAND', weeks: [47, 48, 49], win: 200000, po: 'ENG4' },
+    // the other countries' cups: top two divisions, the biggest clubs get byes into the later rounds
+    CDR: { name: 'COPA DEL REY', country: 'SPAIN', lg: ['ESP1', 'ESP2'], weeks: [5, 10, 16, 21, 27, 33, 39, 44], win: 100000 },
+    CI: { name: 'COPPA ITALIA', country: 'ITALY', lg: ['ITA1', 'ITA2'], weeks: [5, 10, 16, 21, 27, 33, 39, 44], win: 100000 },
+    DFB: { name: 'DFB-POKAL', country: 'GERMANY', lg: ['GER1', 'GER2'], weeks: [5, 10, 16, 21, 27, 33, 39, 44], win: 100000 },
+    CDF: { name: 'COUPE DE FRANCE', short: 'COUPE DE FR', country: 'FRANCE', lg: ['FRA1', 'FRA2'], weeks: [5, 10, 16, 21, 27, 33, 39, 44], win: 80000 },
+    KNVB: { name: 'KNVB CUP', country: 'NETHERLANDS', lg: ['NED1', 'NED2'], weeks: [5, 10, 16, 21, 27, 33, 39, 44], win: 50000 },
+    POES: { name: 'LA LIGA 2 PLAY-OFFS', short: 'LIGA 2 PLAY-OFFS', country: 'SPAIN', weeks: [47, 48, 49], win: 1000000, po: 'ESP2' },
+    POIT: { name: 'SERIE B PLAY-OFFS', short: 'SERIE B PLAY-OFFS', country: 'ITALY', weeks: [47, 48, 49], win: 1000000, po: 'ITA2' },
+    PODE: { name: '2. BUNDESLIGA PLAY-OFFS', short: '2.BL PLAY-OFFS', country: 'GERMANY', weeks: [47, 48, 49], win: 1000000, po: 'GER2' },
+    POFR: { name: 'LIGUE 2 PLAY-OFFS', short: 'LIGUE 2 PLAY-OFFS', country: 'FRANCE', weeks: [47, 48, 49], win: 800000, po: 'FRA2' },
+    PONL: { name: 'EERSTE DIVISIE PLAY-OFFS', short: 'EERSTE PLAY-OFFS', country: 'NETHERLANDS', weeks: [47, 48, 49], win: 300000, po: 'NED2' }
   };
+  var CUP_OF = { ENG1: 'FA', ESP1: 'CDR', ITA1: 'CI', GER1: 'DFB', FRA1: 'CDF', NED1: 'KNVB' };
   // English promotion: automatic places, then the play-off places (semi-finals over two legs, final at Wembley)
-  var PROMO = { ENG2: { auto: 2, po: [3, 6] }, ENG3: { auto: 2, po: [3, 6] }, ENG4: { auto: 3, po: [4, 7] } };
+  var PROMO = { ENG2: { auto: 2, po: [3, 6] }, ENG3: { auto: 2, po: [3, 6] }, ENG4: { auto: 3, po: [4, 7] },
+    ESP2: { auto: 2, po: [3, 6] }, ITA2: { auto: 2, po: [3, 6] }, GER2: { auto: 2, po: [3, 6] }, FRA2: { auto: 2, po: [3, 6] }, NED2: { auto: 2, po: [3, 6] } };
   var PO_WEEKS = 3;
   function startPlayoffs() {
     Object.keys(CUPS).forEach(function (k) {
       if (!CUPS[k].po) return;
-      var lg = S.leagues[CUPS[k].po], t = sortedTable(lg), pr = PROMO[CUPS[k].po];
+      if (!S.leagues[CUPS[k].po]) return;
+      var t = promoTable(CUPS[k].po), pr = PROMO[CUPS[k].po];
       var q = t.slice(pr.po[0] - 1, pr.po[1]);          // e.g. 3rd, 4th, 5th, 6th
       // first legs at the lower-placed clubs: 6th v 3rd, 5th v 4th
       S.cups[k] = { rounds: [{ week: CUPS[k].weeks[0], label: 'SEMI-FINAL 1ST LEG', legs: 1,
@@ -677,7 +696,7 @@ var G = (function () {
     } else if (r.legs === 2) {
       var fin = r.ties.map(function (x) { return x.win; });
       cup.rounds.push({ week: w[2], label: 'FINAL', byes: [], ties: [{ h: fin[0], a: fin[1], hg: null, ag: null, comp: k, neutral: true }] });
-      if (fin.indexOf(S.user) >= 0) news('Into the ' + CUPS[k].name + ' FINAL at Wembley against ' + S.clubs[fin[0] === S.user ? fin[1] : fin[0]].name + '!');
+      if (fin.indexOf(S.user) >= 0) news('Into the ' + CUPS[k].name + ' FINAL' + (CUPS[k].country === 'ENGLAND' ? ' at Wembley' : '') + ' against ' + S.clubs[fin[0] === S.user ? fin[1] : fin[0]].name + '!');
     } else {
       cup.winner = r.ties[0].win;
       var wc = S.clubs[cup.winner];
@@ -698,7 +717,7 @@ var G = (function () {
     shuffle(playing);
     var ties = [];
     for (var i = 0; i < playing.length; i += 2) ties.push({ h: playing[i], a: playing[i + 1], hg: null, ag: null, comp: k });
-    var lab = CUPS[k].labels ? CUPS[k].labels[S.cups[k].rounds.length] : null;
+    var lab = CUPS[k].labels ? CUPS[k].labels[S.cups[k].rounds.length] : byes.length ? (S.cups[k].rounds.length ? 'NEXT ROUND' : 'FIRST ROUND') : null;
     S.cups[k].rounds.push({ week: week, ties: ties, byes: byes, label: lab || undefined });
   }
   function startCup(k, clubs) {
@@ -738,6 +757,10 @@ var G = (function () {
     S.cups = {};
     var eng = ['ENG1', 'ENG2', 'ENG3', 'ENG4'].reduce(function (a, id) { return a.concat(S.leagues[id].clubs); }, []);
     startCup('FA', eng); startCup('LC', eng);
+    Object.keys(CUPS).forEach(function (k) {
+      if (!CUPS[k].lg || !S.leagues[CUPS[k].lg[0]]) return;
+      startCup(k, CUPS[k].lg.reduce(function (a, id) { return a.concat(S.leagues[id].clubs); }, []).filter(function (c) { return !S.clubs[c].res; }));
+    });
     setupEuro();
   }
 
@@ -749,7 +772,6 @@ var G = (function () {
   // European clubs from outside our five leagues: [name, country, strength, names]
   var FOREIGN = [
     ['Sporting CP', 'PORTUGAL', 79, 'pt'], ['Benfica', 'PORTUGAL', 79, 'pt'], ['Porto', 'PORTUGAL', 78, 'pt'], ['Braga', 'PORTUGAL', 72, 'pt'], ['Torreense', 'PORTUGAL', 60, 'pt'],
-    ['PSV', 'NETHERLANDS', 77, 'nl'], ['Feyenoord', 'NETHERLANDS', 75, 'nl'], ['Ajax', 'NETHERLANDS', 74, 'nl'], ['AZ Alkmaar', 'NETHERLANDS', 72, 'nl'], ['Twente', 'NETHERLANDS', 69, 'nl'], ['N.E.C.', 'NETHERLANDS', 67, 'nl'],
     ['Galatasaray', 'TURKEY', 78, 'tr'], ['Fenerbahce', 'TURKEY', 77, 'tr'], ['Besiktas', 'TURKEY', 74, 'tr'], ['Trabzonspor', 'TURKEY', 70, 'tr'],
     ['Club Brugge', 'BELGIUM', 75, 'nl'], ['Union SG', 'BELGIUM', 72, 'nl'], ['Anderlecht', 'BELGIUM', 71, 'nl'], ['Gent', 'BELGIUM', 68, 'nl'], ['Sint-Truidense', 'BELGIUM', 64, 'nl'],
     ['Olympiacos', 'GREECE', 74, 'gr'], ['AEK Athens', 'GREECE', 71, 'gr'], ['Panathinaikos', 'GREECE', 69, 'gr'], ['OFI Crete', 'GREECE', 62, 'gr'],
@@ -808,11 +830,12 @@ var G = (function () {
       // holders
       var h = S.euroWinners || {};
       add('UCL', h.UCL); add('UCL', h.UEL); add('UEL', h.UECL);
-      var cl = { ENG1: 4, ESP1: 4, ITA1: 4, GER1: 4, FRA1: 3 };
+      var cl = { ENG1: 4, ESP1: 4, ITA1: 4, GER1: 4, FRA1: 3, NED1: 2 };
+      var cw = S.lastCupWinners || { ENG1: S.lastCupWinner };
       Object.keys(cl).forEach(function (id) { var o = order(id), n = 0; o.forEach(function (c) { if (n < cl[id] && !used[c]) { add('UCL', c); n++; } }); });
       Object.keys(cl).forEach(function (id) {
         var o = order(id).filter(function (c) { return !used[c]; });
-        if (id === 'ENG1' && S.lastCupWinner != null && !used[S.lastCupWinner]) add('UEL', S.lastCupWinner);
+        if (cw[id] != null && !used[cw[id]]) add('UEL', cw[id]);          // the domestic cup winners
         while (out.UEL.filter(function (c) { return S.clubs[c].league === id; }).length < 2 && o.length) add('UEL', o.shift());
         o = o.filter(function (c) { return !used[c]; }); add('UECL', o[0]);
       });
@@ -821,7 +844,7 @@ var G = (function () {
         .sort(function (a, b) { return b.v - a.v; }).map(function (x) { return x.id; });
       EURO_KEYS.forEach(function (k) { while (out[k].length < 36 && rest.length) { var c = rest.shift(); if (!used[c]) add(k, c); } });
       // top up from our leagues if Europe ran short
-      var spare = seed(['ENG1', 'ESP1', 'ITA1', 'GER1', 'FRA1'].reduce(function (a, id) { return a.concat(S.leagues[id].clubs); }, []).filter(function (c) { return !used[c]; }));
+      var spare = seed(['ENG1', 'ESP1', 'ITA1', 'GER1', 'FRA1', 'NED1'].filter(function (id) { return S.leagues[id]; }).reduce(function (a, id) { return a.concat(S.leagues[id].clubs); }, []).filter(function (c) { return !used[c]; }));
       EURO_KEYS.forEach(function (k) { while (out[k].length < 36 && spare.length) add(k, spare.shift()); });
     }
     return out;
@@ -979,6 +1002,50 @@ var G = (function () {
     });
     Object.keys(S.players).forEach(function (id) { if (fitNow[id] != null) S.players[id].fit = fitNow[id]; else S.players[id].fit = 100; });   // catching up mustn't tire anyone
     news('Europe now uses the real Champions League, Europa League and Conference League formats. Games already due this season have been played.');
+  }
+
+  // Older saves: add the Eredivisie, the second divisions and their cups. The Dutch clubs that were
+  // only in Europe join their league; games already due this season are played straight away.
+  function migrateLeagues() {
+    var added = [], fitNow = {};
+    Object.keys(S.players).forEach(function (id) { fitNow[id] = S.players[id].fit; });
+    LEAGUE_DATA.forEach(function (ld) {
+      if (S.leagues[ld.id]) { S.leagues[ld.id].short = ld.short; return; }
+      var lg = newLeague(ld);
+      ld.clubs.split(',').forEach(function (c) {
+        var bits = c.split(':'), ex = S.clubs.filter(function (x) { return x.name === bits[0] && x.league === 'EUR'; })[0];
+        if (ex) {
+          ex.league = ld.id; delete ex.country;
+          ex.cash = Math.max(ex.cash || 0, roundMoney(wageBill(ex) * 12)); ex.budget = Math.max(ex.budget || 0, roundMoney(1e6 * Math.pow(1.178, ex.str - 60) * 0.8));
+          lg.clubs.push(ex.id);
+        } else { var cl = makeClub(ld, bits[0], +bits[1]); assignRoles(cl); lg.clubs.push(cl.id); }
+      });
+      lg.rounds = roundRobin(lg.clubs);
+      lg.clubs.forEach(function (c) { lg.table[c] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: '' }; });
+      S.leagues[ld.id] = lg; added.push(lg);
+    });
+    if (!added.length) return;
+    for (var w = 1; w < Math.min(S.week, WEEKS + 1); w++) added.forEach(function (lg) {
+      var r = roundForWeek(lg, w);
+      if (r >= 0) lg.rounds[r].forEach(function (f) { if (f.hg === null) applyLeague(f, simulate(f.h, f.a)); });
+    });
+    var ordered = {};
+    LEAGUE_DATA.forEach(function (ld) { ordered[ld.id] = S.leagues[ld.id]; });
+    Object.keys(S.leagues).forEach(function (id) { if (!ordered[id]) ordered[id] = S.leagues[id]; });
+    S.leagues = ordered;
+    Object.keys(CUPS).forEach(function (k) {
+      if (!CUPS[k].lg || S.cups[k]) return;
+      startCup(k, CUPS[k].lg.reduce(function (a, id) { return a.concat(S.leagues[id].clubs); }, []).filter(function (c) { return !S.clubs[c].res; }));
+      var guard = 0;
+      while (guard++ < 12) {
+        var cup = S.cups[k], r = cup.rounds[cup.rounds.length - 1];
+        if (!r || cup.winner != null || r.week >= S.week) break;
+        r.ties.forEach(function (t) { if (t.hg === null) { var res = simulate(t.h, t.a); finishTie(t, res); applyMatch(t, res); cupPrize(k, t); } });
+        advanceCup(k);
+      }
+    });
+    Object.keys(S.players).forEach(function (id) { S.players[id].fit = fitNow[id] != null ? fitNow[id] : 100; });
+    news('NEW: the Eredivisie, La Liga 2, Serie B, 2. Bundesliga, Ligue 2 and the Eerste Divisie have been added, with promotion and relegation and a domestic cup in every country.');
   }
 
   // ---------- transfers ----------
@@ -1170,7 +1237,7 @@ var G = (function () {
   function setTarget() {
     var c = userClub(), lg = userLeague(), n = lg.clubs.length;
     var rank = seed(lg.clubs).indexOf(c.id) + 1;
-    var up = { ENG2: 3, ENG3: 3, ENG4: 4 }[lg.id] || 0, down = { ENG1: 3, ENG2: 3, ENG3: 4 }[lg.id] || 3;
+    var up = swapCount(lg.id, 'up'), down = swapCount(lg.id, 'down') || 3;
     var t;
     if (rank <= 1 && lg.tier === 1) t = { pos: 2, text: 'CHALLENGE FOR THE TITLE' };
     else if (rank <= 2 && up) t = { pos: up + 1, text: 'WIN PROMOTION' };
@@ -1315,18 +1382,24 @@ var G = (function () {
     S.history.push({ season: S.season, club: u.name, league: S.leagues[u.league].name, pos: summary.userPos, cups: summary.trophies.map(function (x) { return x.comp; }) });
     S.lastTables = summary.tables;
     S.lastCupWinner = S.cups.FA ? S.cups.FA.winner : null;
-    ENG_SWAPS.forEach(function (sw) {
+    S.lastCupWinners = {};
+    Object.keys(CUP_OF).forEach(function (id) { var k = CUP_OF[id]; if (S.cups[k] && S.cups[k].winner != null) S.lastCupWinners[id] = S.cups[k].winner; });
+    var relegated = [];
+    SWAPS.forEach(function (sw) {
       var up = S.leagues[sw[0]], down = S.leagues[sw[1]], n = sw[2];
-      var rel = summary.tables[sw[0]].slice(-n), pro = summary.tables[sw[1]].slice(0, n);
+      if (!up || !down) return;
+      var rel = summary.tables[sw[0]].slice(-n), pro = promoTable(sw[1], summary.tables[sw[1]]).slice(0, n);
       var pr = PROMO[sw[1]], poK = Object.keys(CUPS).filter(function (k) { return CUPS[k].po === sw[1]; })[0];
       if (pr && S.cups[poK] && S.cups[poK].winner != null) {
-        pro = summary.tables[sw[1]].slice(0, pr.auto);
+        pro = promoTable(sw[1], summary.tables[sw[1]]).slice(0, pr.auto);
         if (pro.indexOf(S.cups[poK].winner) < 0) pro.push(S.cups[poK].winner);
       }
-      rel.forEach(function (c) { move(c, up, down); summary.moves.push({ c: c, to: sw[1], up: false }); S.clubs[c].fans = Math.round(S.clubs[c].fans * 0.9); });
+      rel.forEach(function (c) { move(c, up, down); summary.moves.push({ c: c, to: sw[1], up: false }); S.clubs[c].fans = Math.round(S.clubs[c].fans * 0.9); relegated.push(c); });
       pro.forEach(function (c) { move(c, down, up); summary.moves.push({ c: c, to: sw[0], up: true }); S.clubs[c].fans = Math.round(S.clubs[c].fans * 1.15); });
     });
     summary.moves.forEach(function (m) { if (m.c === S.user) boardChange(m.up ? 25 : -30); });
+    var promoted = summary.moves.filter(function (m) { return m.up; }).map(function (m) { return m.c; });
+    relegated.forEach(function (c) { relegationSales(c, relegated, promoted); });
     if (S.board.conf < 15) { S.sacked = true; verdict = 'THE BOARD HAVE SACKED YOU.'; }
     summary.verdict = verdict;
     expireContracts();
@@ -1367,6 +1440,32 @@ var G = (function () {
     startSeason();
     return summary;
   }
+  // Relegated clubs can't keep their best players: the ones far too good for the new division are sold
+  // to clubs in the division above, so they don't walk the league the next season
+  function relegationSales(cid, relegated, promoted) {
+    var c = S.clubs[cid], lg = S.leagues[c.league];
+    if (cid === S.user || !lg) return;
+    var top14 = function (cl) { var r = cl.squad.map(function (id) { return S.players[id].r; }).sort(function (a, b) { return b - a; }).slice(0, 14); return r.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, r.length); };
+    var others = lg.clubs.filter(function (x) { return relegated.indexOf(x) < 0; }).map(function (x) { return top14(S.clubs[x]); }).sort(function (a, b) { return b - a; });
+    var ceiling = (others[0] || c.str) - 0.5;                  // no better than the best side already there
+    var upId = SWAPS.filter(function (x) { return x[1] === c.league; })[0], buyers = upId ? S.leagues[upId[0]].clubs.slice() : [];
+    var sold = [];
+    for (var n = 0; n < 6; n++) {
+      var ps = c.squad.map(function (id) { return S.players[id]; }).sort(function (a, b) { return b.r - a.r; });
+      if (top14(c) <= ceiling || c.squad.length <= 18) break;
+      var p = ps[Math.random() < 0.7 ? 0 : 1];
+      var ok = function (b) { var bc = S.clubs[b]; return bc.squad.length < 30 && bc.id !== S.user; };
+      // newly promoted sides are first in the queue (they need the players), then clubs of about the same level
+      var opts = buyers.filter(function (b) { return ok(b) && promoted.indexOf(b) >= 0 && S.clubs[b].str < p.r + 2; });
+      if (!opts.length || Math.random() < 0.35) opts = buyers.filter(function (b) { return ok(b) && Math.abs(S.clubs[b].str - p.r) <= 5; }).concat(opts);
+      var b = S.clubs[opts.length ? pick(opts) : pick(buyers.filter(function (x) { return x !== S.user; }))];
+      if (!b) break;
+      movePlayer(p, b, roundMoney(value(p) * rand(0.7, 0.9)));
+      assignRoles(b);
+      sold.push(p.n + ' (' + b.name + ')');
+    }
+    if (sold.length) { assignRoles(c); if (S.user != null && userClub().league === c.league) news('Relegated ' + c.name + ' have sold ' + sold.join(', ') + '.'); }
+  }
   function move(cid, from, to) {
     from.clubs.splice(from.clubs.indexOf(cid), 1);
     to.clubs.push(cid);
@@ -1378,22 +1477,42 @@ var G = (function () {
 
   // ---------- saving ----------
   var SLOTS = ['fm_auto', 'fm_slot1', 'fm_slot2', 'fm_slot3'];
+  // Saves are gzipped ("FM1:...") so the bigger world still fits in the phone's storage; older saves are plain JSON
+  var saveSeq = {};
+  function put(slot, v) { try { localStorage.setItem(slot, v); } catch (e) { localStorage.removeItem(slot); localStorage.setItem(slot, v); } }
   function save(slot) {
     try {
-      var u = userClub();
-      localStorage.setItem(slot, JSON.stringify(S));
-      localStorage.setItem(slot + '_meta', JSON.stringify({ club: u.name, season: S.season, week: S.week, manager: S.manager, at: Date.now() }));
+      var u = userClub(), json = JSON.stringify(S);
+      var m = JSON.stringify({ club: u.name, season: S.season, week: S.week, manager: S.manager, at: Date.now() });
+      if (typeof CompressionStream === 'undefined') { put(slot, json); localStorage.setItem(slot + '_meta', m); return true; }
+      var seq = saveSeq[slot] = (saveSeq[slot] || 0) + 1;
+      localStorage.setItem(slot + '_meta', m);
+      gzip(json).then(function (code) { if (saveSeq[slot] === seq) put(slot, code); })
+        .catch(function () { if (saveSeq[slot] === seq) { try { put(slot, json); } catch (e) { news('SAVING FAILED - THE PHONE\'S STORAGE IS FULL.'); } } });
       return true;
     } catch (e) { return false; }
   }
+  function gzip(json) {
+    var cs = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Response(cs).arrayBuffer().then(function (buf) { return 'FM1:' + b64(new Uint8Array(buf)); });
+  }
+  function gunzip(body) { return new Response(new Blob([unb64(body)]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+  // load a slot: returns a promise of true/false
   function load(slot) {
+    var raw; try { raw = localStorage.getItem(slot); } catch (e) { raw = null; }
+    if (!raw) return Promise.resolve(false);
+    var t = raw.slice(0, 4) === 'FM1:' ? gunzip(raw.slice(4)) : Promise.resolve(raw);
+    return t.then(loadText).catch(function () { return false; });
+  }
+  function loadText(text) {
     try {
-      var x = JSON.parse(localStorage.getItem(slot));
+      var x = JSON.parse(text);
       if (x && x.clubs && x.v >= 2) {
         S = x;
         Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.ct == null) p.ct = S.season + irand(0, 3); if (!p.at) p.at = makeSkills(p.p); if (p.fit == null) p.fit = 100; });
         S.clubs.forEach(function (c) { if (c.squad.some(function (id) { return S.players[id] && !S.players[id].sp; })) assignRoles(c); });
         if (S.user != null && S.cups && !S.cups.UCL) migrateEuro();
+        if (S.user != null && !S.leagues.NED1) migrateLeagues();
         return true;
       }
     } catch (e) {}
@@ -1405,21 +1524,19 @@ var G = (function () {
   function exportCode() {
     var json = JSON.stringify(S);
     if (typeof CompressionStream === 'undefined') return Promise.resolve('FM0:' + b64(new TextEncoder().encode(json)));
-    var cs = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
-    return new Response(cs).arrayBuffer().then(function (buf) { return 'FM1:' + b64(new Uint8Array(buf)); });
+    return gzip(json);
   }
   function importCode(code) {
     code = (code || '').replace(/\s+/g, '');
     var kind = code.slice(0, 4), body = code.slice(4);
     var json;
     if (kind === 'FM0:') json = Promise.resolve(new TextDecoder().decode(unb64(body)));
-    else if (kind === 'FM1:') json = new Response(new Blob([unb64(body)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    else if (kind === 'FM1:') json = gunzip(body);
     else return Promise.reject(new Error('THAT ISN\'T A FOOTBALL MANAGER SAVE CODE.'));
     return json.then(function (t) {
       var x = JSON.parse(t);
       if (!x || !x.clubs || !(x.v >= 2)) throw new Error('THAT SAVE IS FROM AN OLDER VERSION.');
-      localStorage.setItem('fm_import_tmp', t);
-      var ok = load('fm_import_tmp'); localStorage.removeItem('fm_import_tmp');
+      var ok = loadText(t);
       if (!ok) throw new Error('COULD NOT READ THAT SAVE.');
       save('fm_auto');
       return true;
@@ -1434,7 +1551,7 @@ var G = (function () {
     lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
     posOf: function (p) { return p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p]; }, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
-    userFixtures: userFixtures, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
+    userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
     askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,

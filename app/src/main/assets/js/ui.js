@@ -79,7 +79,7 @@ var UI = (function () {
       h('div', { 'class': 'center' }, '(C) 2026 TOM  ·  ' + ver),
       h('div', { 'class': 'center c blink' }, 'TOUCH TO BEGIN'),
       h('div', { 'class': 'list', style: 'gap:10px;margin-top:2vh' },
-        auto ? btn('CONTINUE: ' + auto.club + ' ' + auto.season + ' WK ' + auto.week, function () { if (G.load('fm_auto')) reset('hub'); else this.textContent = 'THAT SAVE IS FROM AN OLDER VERSION. START A NEW GAME.'; }, 'go') : null,
+        auto ? btn('CONTINUE: ' + auto.club + ' ' + auto.season + ' WK ' + auto.week, function () { var b = this; b.textContent = 'LOADING...'; G.load('fm_auto').then(function (ok) { if (ok) reset('hub'); else b.textContent = 'THAT SAVE IS FROM AN OLDER VERSION. START A NEW GAME.'; }); }, 'go') : null,
         btn('NEW GAME', function () { go('newgame'); }),
         btn('LOAD GAME', function () { go('load'); }, 'alt'),
         btn('SOUND: ' + (SOUND() ? 'ON' : 'OFF'), function () { try { localStorage.setItem('fm_sound', SOUND() ? 'off' : 'on'); } catch (e) {} render(); }, 'alt'),
@@ -109,7 +109,7 @@ var UI = (function () {
     var any = false;
     G.SLOTS.forEach(function (s, i) {
       var m = G.meta(s); if (!m) return; any = true;
-      add(h('div', { 'class': 'item', onclick: function () { if (G.load(s)) reset('hub'); } },
+      add(h('div', { 'class': 'item', onclick: function () { G.load(s).then(function (ok) { if (ok) reset('hub'); }); } },
         h('span', { 'class': 'c' }, i ? 'SLOT ' + i : 'AUTO'),
         h('span', { 'class': 'grow' }, m.club + ' · ' + m.manager),
         h('span', { 'class': 'small' }, m.season + ' WK ' + m.week)));
@@ -1046,9 +1046,9 @@ var UI = (function () {
     var lg = G.S.leagues[lid];
     add(topbar('LEAGUE TABLES'));
     add(h('div', { 'class': 'chips' }, Object.keys(G.S.leagues).map(function (id) {
-      return btn(G.S.leagues[id].name, function () { replace('table', id); }, id === lid ? 'on' : 'alt');
+      return btn(G.S.leagues[id].short || G.S.leagues[id].name, function () { replace('table', id); }, id === lid ? 'on' : 'alt');
     })));
-    var n = lg.clubs.length, pr = G.PROMO[lid], upN = pr ? pr.auto : 0, poA = pr ? pr.po[0] - 1 : -1, poB = pr ? pr.po[1] - 1 : -1, downN = { ENG1: 3, ENG2: 3, ENG3: 4 }[lid] || 0;
+    var n = lg.clubs.length, pr = G.PROMO[lid], upN = pr ? pr.auto : 0, poA = pr ? pr.po[0] - 1 : -1, poB = pr ? pr.po[1] - 1 : -1, downN = G.swapCount(lid, 'down');
     // home and away records, worked out from the results played so far
     var rec = {};
     lg.clubs.forEach(function (c) { rec[c] = { h: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }, a: { w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 } }; });
@@ -1343,8 +1343,12 @@ var UI = (function () {
 
   // ---------- cups ----------
   SCREENS.cups = function (k) {
-    var S = G.S, keys = Object.keys(G.CUPS).filter(function (x) { return !G.CUPS[x].legacy || S.cups[x]; }), me = S.user;
-    if (!k) k = G.EURO_KEYS.filter(function (x) { return S.cups[x] && S.cups[x].entrants.indexOf(me) >= 0; })[0] || 'FA';
+    // your country's cups first, then Europe, then the other countries' cups (their play-offs are on the league tables)
+    var S = G.S, me = S.user, home = G.userLeague().country, all = Object.keys(G.CUPS).filter(function (x) { return !G.CUPS[x].legacy || S.cups[x]; });
+    var keys = all.filter(function (x) { return G.CUPS[x].country === home; })
+      .concat(all.filter(function (x) { return G.CUPS[x].euro && !G.CUPS[x].country; }))
+      .concat(all.filter(function (x) { return G.CUPS[x].country && G.CUPS[x].country !== home && !G.CUPS[x].po; }));
+    if (!k) k = G.EURO_KEYS.filter(function (x) { return S.cups[x] && S.cups[x].entrants.indexOf(me) >= 0; })[0] || keys[0];
     add(topbar('CUPS & EUROPE'), h('div', { 'class': 'chips' }, keys.map(function (x) { return btn(G.CUPS[x].short || G.CUPS[x].name, function () { replace('cups', x); }, x === k ? 'on' : 'alt'); })));
     add(h('h2', { 'class': 'c' }, G.CUPS[k].name));
     var cup = S.cups[k];
