@@ -2,6 +2,9 @@ name: Build Football Manager APK
 
 on:
   push:
+    paths-ignore:
+      - 'ps1/**'
+      - '.github/workflows/build-ps1.yml'
   workflow_dispatch:
 
 permissions:

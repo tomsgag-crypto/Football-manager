@@ -1,0 +1,35 @@
+name: Build PlayStation version
+on:
+  push:
+    paths: ['ps1/**', '.github/workflows/build-ps1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host test (game logic)
+        run: cd ps1 && make test
+      - name: Get PSn00bSDK and its toolchain
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p $HOME/sdk && cd $HOME/sdk
+          gh release view --repo Lameguy64/PSn00bSDK --json assets --jq '.assets[].name'
+          gh release download --repo Lameguy64/PSn00bSDK --pattern '*Linux*' --pattern '*linux*' --clobber
+          for f in *.zip; do unzip -q -o "$f"; done
+          ls; find . -name "mipsel-none-elf-gcc*" | head -3; find . -name sdk.cmake | head -3
+      - name: Build
+        run: |
+          cd $HOME/sdk
+          TOOL=$(dirname "$(find . -name 'mipsel-none-elf-gcc' -type f | head -1)")
+          CM=$(find . -name sdk.cmake | head -1)
+          chmod -R +x . || true
+          export PATH="$PWD/$TOOL:$PATH"
+          cd $GITHUB_WORKSPACE/ps1
+          cmake -S . -B build -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=$HOME/sdk/$CM
+          cmake --build build
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with: { name: fm-ps1, path: 'ps1/build/fm.*' }
