@@ -4,7 +4,7 @@ on:
     paths: ['ps1/**', '.github/workflows/build-ps1.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,6 +30,14 @@ jobs:
           cd $GITHUB_WORKSPACE/ps1
           cmake -S . -B build -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=$HOME/sdk/$CM
           cmake --build build
-          ls -la build
+          ls -la build; ls build/*.bin build/*.cue
       - uses: actions/upload-artifact@v4
-        with: { name: fm-ps1, path: 'ps1/build/fm.*' }
+        with: { name: fm-ps1, path: |
+            ps1/build/fm.*
+            ps1/build/FootballManager.* }
+      - name: Publish to fixed download link
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd ps1/build && zip -q FootballManager-PS1-disc.zip FootballManager.bin FootballManager.cue
+          gh release view ps1-latest >/dev/null 2>&1 || gh release create ps1-latest --title 'PlayStation test build' --notes 'Latest PS1 disc image'
+          gh release upload ps1-latest FootballManager-PS1-disc.zip FootballManager.bin FootballManager.cue --clobber
