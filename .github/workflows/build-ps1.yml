@@ -32,9 +32,11 @@ jobs:
           cmake --build build
           ls -la build; ls build/*.bin build/*.cue
       - uses: actions/upload-artifact@v4
-        with: { name: fm-ps1, path: |
+        with:
+          name: fm-ps1
+          path: |
             ps1/build/fm.*
-            ps1/build/FootballManager.* }
+            ps1/build/FootballManager.*
       - name: Publish to fixed download link
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
