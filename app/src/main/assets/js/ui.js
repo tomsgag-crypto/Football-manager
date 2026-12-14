@@ -503,30 +503,94 @@ var UI = (function () {
 
   // ---------- match: stick figures on a pitch ----------
   var ACTION_MS = 750;                    // 160 actions x 0.75s = 2 minutes
-  // ---- kits: each club plays in its own colours; the away side changes if they clash ----
-  var KITS = { 'arsenal': ['#ff4444', '#ffffff'], 'aston villa': ['#a8325e', '#88ccff'], 'bournemouth': ['#ff4444', '#222222'], 'brentford': ['#ff4444', '#222222'],
-    'brighton': ['#4f7cff', '#ffffff'], 'chelsea': ['#3f5fff', '#ffffff'], 'coventry': ['#88ccff', '#88ccff'], 'crystal palace': ['#3f5fff', '#ff4444'], 'everton': ['#3f5fff', '#ffffff'],
-    'fulham': ['#ffffff', '#222222'], 'hull': ['#ff9933', '#222222'], 'ipswich': ['#3f5fff', '#ffffff'], 'leeds': ['#ffffff', '#ffffff'], 'liverpool': ['#ff3333', '#ff3333'],
-    'manchester city': ['#88ccff', '#ffffff'], 'manchester united': ['#ff3333', '#ffffff'], 'newcastle': ['#ffffff', '#222222'], 'nottingham forest': ['#ff3333', '#ffffff'],
-    'tottenham': ['#ffffff', '#1d2b66'], 'sunderland': ['#ff3333', '#222222'], 'west ham': ['#a8325e', '#ffffff'], 'wolverhampton': ['#ffaa22', '#222222'], 'burnley': ['#a8325e', '#ffffff'],
-    'barcelona': ['#b0306a', '#3f5fff'], 'real madrid': ['#ffffff', '#ffffff'], 'atlético': ['#ff4444', '#3f5fff'], 'atletico': ['#ff4444', '#3f5fff'], 'sevilla': ['#ffffff', '#ffffff'], 'valencia': ['#ffffff', '#222222'],
-    'juventus': ['#ffffff', '#222222'], 'milan': ['#ff3333', '#ffffff'], 'inter': ['#3f5fff', '#222222'], 'napoli': ['#88ccff', '#ffffff'], 'roma': ['#b0306a', '#ffffff'], 'lazio': ['#88ccff', '#ffffff'],
-    'bayern': ['#ff3333', '#ffffff'], 'dortmund': ['#ffee33', '#222222'], 'leverkusen': ['#ff3333', '#222222'], 'leipzig': ['#ffffff', '#ff3333'], 'schalke': ['#3f5fff', '#ffffff'],
-    'paris': ['#2a3f99', '#2a3f99'], 'marseille': ['#ffffff', '#ffffff'], 'lyon': ['#ffffff', '#3f5fff'], 'monaco': ['#ff3333', '#ffffff'], 'lille': ['#ff3333', '#2a3f99'] };
+  // ---- kits: each club plays in its own colours (shirt, shorts, stripes, away shirt); the away side changes if they clash ----
+  var KC = { r: '#ff3333', b: '#3f5fff', n: '#2a3f99', s: '#88ccff', w: '#ffffff', k: '#222222', c: '#a8325e', y: '#ffee33', a: '#ffaa22', o: '#ff9933', g: '#2fbf5a', p: '#aa66ff', pk: '#ff88bb', br: '#a87a44', gy: '#bbbbbb', cb: '#b0306a' };
+  var KITS = {
+    // England: shirt / shorts / stripe colour / away shirt  ('-' = no stripes)
+    'arsenal': 'r w - y', 'liverpool': 'r r - g', 'manchester city': 's w - c', 'chelsea': 'b b - y', 'newcastle united': 'w k k y', 'aston villa': 'c w - s',
+    'manchester united': 'r w - k', 'tottenham hotspur': 'w n - n', 'brighton': 'b w w y', 'crystal palace': 'r b b w', 'nottingham forest': 'r w - n', 'bournemouth': 'r k k s',
+    'brentford': 'r k w y', 'fulham': 'w k - k', 'everton': 'b w - y', 'leeds united': 'w w - y', 'sunderland': 'r k w n', 'coventry city': 's s - c', 'ipswich town': 'b w - y', 'hull city': 'a k k w',
+    'west ham united': 'c w - s', 'burnley': 'c w - s', 'wolves': 'a k - n', 'southampton': 'r k w n', 'sheffield united': 'r k w y', 'middlesbrough': 'r w - n', 'norwich city': 'y g - g',
+    'west brom': 'n w w y', 'watford': 'y r - k', 'bristol city': 'r w - n', 'wrexham': 'r w - y', 'birmingham city': 'b w - y', 'stoke city': 'r w w n', 'swansea city': 'w w - k',
+    'millwall': 'n w - y', 'blackburn rovers': 'b w w y', 'derby county': 'w k - r', 'preston north end': 'w n - r', 'qpr': 'b w w y', 'portsmouth': 'b w - y', 'charlton athletic': 'r w - y',
+    'cardiff city': 'b w - y', 'lincoln city': 'r k w y', 'bolton wanderers': 'w n - r', 'leicester city': 'b w - y', 'oxford united': 'y n - b', 'luton town': 'o w - n', 'huddersfield town': 'b w w y',
+    'stockport county': 'b w - y', 'sheffield wednesday': 'b k w y', 'wigan athletic': 'b b - w', 'plymouth argyle': 'g w - y', 'wycombe wanderers': 's n - y', 'reading': 'b w w y',
+    'barnsley': 'r w - y', 'blackpool': 'o w - n', 'bradford city': 'c k a w', 'leyton orient': 'r w - y', 'peterborough united': 'b w - y', 'mansfield town': 'a b b w', 'stevenage': 'w r - b',
+    'doncaster rovers': 'r w - y', 'afc wimbledon': 'b y - w', 'mk dons': 'w w - r', 'burton albion': 'a k k w', 'bromley': 'k w - y', 'cambridge united': 'a k - w', 'notts county': 'w k k y',
+    'rotherham united': 'r w - y', 'exeter city': 'r w w y', 'port vale': 'w k - r', 'northampton town': 'c w - y', 'chesterfield': 'b w - y', 'walsall': 'r w - y', 'salford city': 'r w - y',
+    'swindon town': 'r w - y', 'grimsby town': 'w k k y', 'gillingham': 'b b - y', 'crewe alexandra': 'r w - y', 'bristol rovers': 'b w w y', 'colchester united': 'b w w y', 'fleetwood town': 'r w - y',
+    'shrewsbury town': 'b a - y', 'oldham athletic': 'b b - y', 'york city': 'r b - w', 'rochdale': 'b b - y', 'barnet': 'a k - w', 'tranmere rovers': 'w w - b', 'crawley town': 'r r - y',
+    'cheltenham town': 'r w w y', 'newport county': 'a k - w', 'accrington stanley': 'r w - y',
+    // Spain
+    'real madrid': 'w w - n', 'barcelona': 'cb n b y', 'atlético madrid': 'r b w n', 'athletic club': 'r k w y', 'villarreal': 'y y - n', 'real betis': 'g w w y', 'real sociedad': 'b b w y', 'valencia': 'w k - o',
+    'celta vigo': 's s - n', 'sevilla': 'w w - r', 'osasuna': 'r n - y', 'rayo vallecano': 'w w - r', 'getafe': 'b b - y', 'espanyol': 'b w w y', 'alavés': 'b w w y', 'elche': 'w g - r',
+    'levante': 'c n b y', 'racing santander': 'g w - y', 'deportivo la coruña': 'b w w y', 'málaga': 's w - y', 'girona': 'r b - y', 'mallorca': 'r k - y', 'oviedo': 'b b - y', 'almería': 'r w w y',
+    'las palmas': 'y b - n', 'granada': 'r w w y', 'sporting gijón': 'r w w y', 'valladolid': 'w p - y', 'cádiz': 'y b - w', 'eibar': 'b b c y', 'leganés': 'b w w y', 'castellón': 'w k k y',
+    'burgos': 'w k - r', 'albacete': 'w w - r', 'córdoba': 'g w - y', 'tenerife': 'w b - y', 'andorra': 'b b - y', 'eldense': 'b b - y', 'sabadell': 'b w w y', 'ceuta': 'w k - r',
+    'real sociedad b': 'b b w y', 'celta fortuna': 's s - n',
+    // Italy
+    'inter': 'b k k y', 'napoli': 's w - n', 'juventus': 'w k k y', 'milan': 'r w k w', 'atalanta': 'b k k w', 'roma': 'c w - w', 'lazio': 's w - y', 'fiorentina': 'p w - w', 'bologna': 'r b b w',
+    'como': 'b b - y', 'torino': 'c w - y', 'udinese': 'w k k y', 'genoa': 'r n n w', 'sassuolo': 'g k k w', 'parma': 'w w - y', 'cagliari': 'r b b w', 'lecce': 'y r r w', 'venezia': 'k k - o',
+    'frosinone': 'y b - w', 'monza': 'r w - w', 'hellas verona': 'y b - w', 'pisa': 'k b b w', 'cremonese': 'gy r r y', 'palermo': 'pk k - w', 'sampdoria': 'b w - y', 'modena': 'y b b w',
+    'empoli': 'b b - y', 'catanzaro': 'y r r w', 'cesena': 'w k - y', 'südtirol': 'w r - y', 'padova': 'w r - y', 'avellino': 'g w - y', 'mantova': 'r w - y', 'juve stabia': 'y b - w',
+    'benevento': 'r y y w', 'carrarese': 'y b - w', 'vicenza': 'r w - y', 'ascoli': 'w k k y', 'arezzo': 'c w - y', 'virtus entella': 'w b - y',
+    // Germany
+    'bayern munich': 'r w - n', 'borussia dortmund': 'y k - k', 'bayer leverkusen': 'r k - w', 'rb leipzig': 'w r - n', 'eintracht frankfurt': 'k r - w', 'stuttgart': 'w r - n', 'freiburg': 'r k - w',
+    'hoffenheim': 'b b - w', 'borussia m\'gladbach': 'w g - k', 'mainz': 'r w - w', 'werder bremen': 'g w - w', 'union berlin': 'r w - w', 'augsburg': 'r g w w', 'köln': 'w r - r',
+    'hamburg': 'w b - k', 'schalke 04': 'b w - w', 'elversberg': 'w k - r', 'paderborn': 'b k - w', 'wolfsburg': 'g w - w', 'st. pauli': 'br w - w', 'heidenheim': 'r b b w', 'hertha bsc': 'b w - w',
+    'hannover 96': 'r k - w', 'vfl bochum': 'b w - w', 'nürnberg': 'r k - w', 'kaiserslautern': 'r w - w', 'darmstadt 98': 'b w - w', 'magdeburg': 'b w - w', 'holstein kiel': 'b w w y',
+    'arminia bielefeld': 'b w - w', 'karlsruher sc': 'b w - w', 'greuther fürth': 'w g - k', 'eintracht braunschweig': 'y b - w', 'dynamo dresden': 'y k - w', 'energie cottbus': 'r w - w', 'vfl osnabrück': 'p w - w',
+    // France
+    'paris saint-germain': 'n r - w', 'marseille': 'w s - k', 'monaco': 'r w w w', 'lens': 'r y y w', 'lille': 'r n - w', 'lyon': 'w b - n', 'nice': 'r k k w', 'rennes': 'r k - w', 'strasbourg': 'b w - w',
+    'brest': 'r w - w', 'toulouse': 'p w - w', 'paris fc': 's n - w', 'auxerre': 'w b - n', 'angers': 'k w w r', 'le havre': 's n - w', 'lorient': 'o k - w', 'troyes': 'b w - w', 'le mans': 'y r r w',
+    'nantes': 'y g - w', 'saint-étienne': 'g w - w', 'montpellier': 'b o - w', 'metz': 'c w - w', 'reims': 'r w - w', 'red star': 'g w w w', 'guingamp': 'r k - w', 'pau': 'y b - w', 'annecy': 'r w - w',
+    'dunkerque': 'b w - w', 'clermont': 'r b b w', 'nancy': 'w r - b', 'laval': 'o k - w', 'rodez': 'r y y w', 'grenoble': 'b w - w', 'boulogne': 'r w w w', 'dijon': 'r w - w', 'sochaux': 'y b - w',
+    // Netherlands
+    'psv': 'r k w w', 'feyenoord': 'r k - w', 'ajax': 'w w - n', 'az alkmaar': 'r w - w', 'twente': 'r w - w', 'utrecht': 'r w - w', 'n.e.c.': 'g r k w', 'go ahead eagles': 'y r r w',
+    'heerenveen': 'b w w y', 'groningen': 'g w - w', 'sparta rotterdam': 'r w - w', 'fortuna sittard': 'g y - w', 'pec zwolle': 'b w - w', 'excelsior': 'r k k w', 'telstar': 'w k - y',
+    'cambuur': 'y b - w', 'ado den haag': 'y g - w', 'willem ii': 'r b - w', 'nac breda': 'y k - w', 'heracles almelo': 'w k k y', 'volendam': 'o w - w', 'almere city': 'r k - w',
+    'de graafschap': 'b w - w', 'jong ajax': 'w w - n', 'jong psv': 'r k w w', 'vitesse': 'y k k w', 'roda jc': 'y k k w', 'rkc waalwijk': 'y b - w', 'jong az': 'r w - w', 'emmen': 'r w - w',
+    'den bosch': 'r w w w', 'dordrecht': 'g w - w', 'fc eindhoven': 'b w - w', 'vvv-venlo': 'y k - w', 'jong utrecht': 'r w - w', 'helmond sport': 'r k - w', 'mvv maastricht': 'r y - w', 'top oss': 'r w - w',
+    // Portugal
+    'sporting cp': 'g k w w', 'benfica': 'r w - w', 'porto': 'b b w y', 'braga': 'r w - k', 'vitória guimarães': 'w k - r', 'famalicão': 'b w - w', 'gil vicente': 'r b b w', 'estoril': 'y b - w',
+    'moreirense': 'g w - w', 'santa clara': 'r w - w', 'arouca': 'y b b w', 'rio ave': 'g w - w', 'nacional': 'w k k y', 'casa pia': 'w k k y', 'estrela amadora': 'r g - w', 'alverca': 'r w - w',
+    'marítimo': 'r g - w', 'académico de viseu': 'w k k y', 'torreense': 'r w - w', 'tondela': 'g y - w', 'porto b': 'b b w y', 'benfica b': 'r w - w', 'sporting cp b': 'g k w w', 'penafiel': 'b w - y',
+    'leixões': 'r w - w', 'chaves': 'b w - y', 'feirense': 'w k - y', 'vizela': 'b w - y', 'farense': 'w k - y', 'portimonense': 'w k - r', 'académica': 'w k - y', 'união de leiria': 'g w - w',
+    // Europe
+    'galatasaray': 'r y y w', 'fenerbahce': 'y n n w', 'besiktas': 'w k k y', 'trabzonspor': 'c s - w', 'club brugge': 'b k k w', 'union sg': 'y b - w', 'anderlecht': 'p w - w', 'gent': 'b w - w',
+    'olympiacos': 'r w w w', 'aek athens': 'y k - w', 'panathinaikos': 'g w - w', 'shakhtar donetsk': 'o k - w', 'dynamo kyiv': 'w b - n', 'bodo/glimt': 'y k - w', 'celtic': 'g w w y',
+    'rangers': 'b w - y', 'hearts': 'c w - w', 'salzburg': 'w r - n', 'sturm graz': 'k w - y', 'slavia praha': 'r w w w', 'sparta praha': 'c r - w', 'viktoria plzen': 'r b - w', 'copenhagen': 'w b - n',
+    'midtjylland': 'r k - w', 'crvena zvezda': 'r w w w', 'dinamo zagreb': 'b b - w', 'hajduk split': 'w b - n', 'basel': 'r b - w', 'young boys': 'y k - w', 'ferencvaros': 'g w - w',
+    'qarabag': 'k w - w', 'lech poznan': 'b w - w', 'legia warszawa': 'w g - k', 'ludogorets': 'g w - w', 'malmo': 's w - w', 'maccabi tel aviv': 'y b - w', 'hapoel beer-sheva': 'r w - w'
+  };
+  var KITS_PARSED = null;
+  function kitFor(name) {
+    if (!KITS_PARSED) { KITS_PARSED = {}; Object.keys(KITS).forEach(function (n) { var b = KITS[n].split(' '); KITS_PARSED[n] = { c: KC[b[0]], s: KC[b[1]], st: b[2] === '-' ? null : KC[b[2]], a: KC[b[3]] }; }); }
+    return KITS_PARSED[name.toLowerCase()] || null;
+  }
   var SPARE = ['#ff4444', '#3f5fff', '#ffffff', '#ffee33', '#88ccff', '#a8325e', '#ff9933', '#aa66ff', '#333333'];
+  var AWAYS = ['#ffee33', '#88ccff', '#ff3333', '#3f5fff', '#ffffff', '#2fbf5a', '#222222', '#aa66ff', '#ff9933'];
   function rgb(c) { return [1, 3, 5].map(function (i) { return parseInt(c.slice(i, i + 2), 16); }); }
   function cdist(a, b) { a = rgb(a); b = rgb(b); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+  function nameHash(n) { var hsh = 0; for (var i = 0; i < n.length; i++) hsh = (hsh * 31 + n.charCodeAt(i)) >>> 0; return hsh; }
   function clubKit(cl) {
-    var n = cl.name.toLowerCase(), k = null;
-    Object.keys(KITS).some(function (key) { if (n.indexOf(key) >= 0) { k = KITS[key]; return true; } return false; });
-    if (!k) { var hsh = 0; for (var i = 0; i < n.length; i++) hsh = (hsh * 31 + n.charCodeAt(i)) >>> 0; var c = SPARE[hsh % SPARE.length]; k = [c, c === '#ffffff' ? '#222222' : '#ffffff']; }
-    return { c: k[0], s: k[1] };
+    var n = cl.name.toLowerCase(), k = kitFor(n);
+    if (!k) { var c = SPARE[nameHash(n) % SPARE.length]; k = { c: c, s: c === '#ffffff' ? '#222222' : '#ffffff', st: null, a: null }; }
+    return { c: k.c, s: k.s, st: k.st, a: k.a };
+  }
+  function kitsClash(h, a) {
+    return cdist(h.c, a.c) < 150 || (h.st && cdist(h.st, a.c) < 90) || (a.st && cdist(a.st, h.c) < 90);
   }
   function matchKits(hc, ac) {
     var hk = clubKit(hc), ak = clubKit(ac);
-    if (cdist(hk.c, ak.c) < 150) {                      // clash: away team wears a change strip
-      var alt = SPARE.filter(function (c) { return cdist(c, hk.c) >= 200 && cdist(c, hk.s) >= 60; })[0] || '#ffee33';
-      ak = { c: alt, s: alt === '#ffffff' ? '#222222' : '#ffffff', change: true };
+    if (kitsClash(hk, ak)) {                            // clash: the away team wears its own away shirt, or a change strip
+      var away = ak.a ? { c: ak.a, s: ak.a === '#ffffff' ? '#222222' : '#ffffff', st: null } : null;
+      if (!away || kitsClash(hk, away)) {
+        var opts = AWAYS.filter(function (c) { return !kitsClash(hk, { c: c, st: null }) && cdist(c, hk.s) >= 60; });
+        var alt = opts.length ? opts[nameHash(ac.name) % opts.length] : '#ffee33';
+        away = { c: alt, s: alt === '#ffffff' ? '#222222' : '#ffffff', st: null };
+      }
+      ak = { c: away.c, s: away.s, st: away.st, change: true };
     }
     var gks = ['#77ffee', '#ff66ff', '#ccff66', '#ffaa33', '#999999'].filter(function (g) { return cdist(g, hk.c) > 140 && cdist(g, ak.c) > 140; });
     hk.gk = { c: gks[0] || '#77ffee', s: gks[0] || '#77ffee' }; ak.gk = { c: gks[1] || gks[0] || '#ff66ff', s: gks[1] || gks[0] || '#ff66ff' };
@@ -580,7 +644,7 @@ var UI = (function () {
     var ctrls = h('div', { 'class': 'row-btns' }, speedBtn, subsBtn, cutsBtn, skipBtn);
     ctrls.className = 'row-btns ctrls';
     var KIT = matchKits(H.club, A.club);
-    function swatch(k) { return h('span', { 'class': 'kit', style: 'background:' + k.c + ';border-bottom-color:' + k.s }); }
+    function swatch(k) { return h('span', { 'class': 'kit', style: 'background:' + (k.st ? 'repeating-linear-gradient(90deg,' + k.c + ' 0,' + k.c + ' .2em,' + k.st + ' .2em,' + k.st + ' .4em)' : k.c) + ';border-bottom-color:' + k.s }); }
     var statsBox = h('div', { 'class': 'mstats tapbox', onclick: function () { openBoard(); } });
     add(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (H.user ? 'y' : 'w') }, H.club.name, ' ', swatch(KIT[0])), h('div', null, hs, ' - ', as), h('div', { 'class': A.user ? 'y' : 'w' }, swatch(KIT[1]), ' ', A.club.name)),
       h('div', { 'class': 'center small' }, fx.name ? h('span', { 'class': 'c' }, fx.name + (fx.round ? ' ' + fx.round : '') + ' · ') : null, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
@@ -622,7 +686,7 @@ var UI = (function () {
     }
     function figure(x, y, col, t, d, label, labCol, hurt, booked) {
       var p = S(x, y), hgt = u * 3.8, lw = Math.max(1.6, u * 0.36);
-      var legs = col.s || col.c; col = col.c || col;
+      var legs = col.s || col.c, stripe = col.st; col = col.c || col;
       var face = d.face || 1, spd = Math.min(1, d.spd || 0), ph = d.ph || 0;
       // default: running cycle (or standing about, shifting weight)
       var A = 0.12 + spd * 0.62, sw = Math.sin(ph), cw = Math.cos(ph);
@@ -689,6 +753,7 @@ var UI = (function () {
       seg(shade(legs), limb(0, hipY, R1, thigh, R2, shin, face), 0, hipY);
       seg(shade(col), limb(shA[0], shA[1], aR, upA, fR, foA, face), shA[0], shA[1]);
       ctx.strokeStyle = col; ctx.lineWidth = lw * 1.35; ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(nx, ny); ctx.stroke(); ctx.lineWidth = lw;
+      if (stripe) { ctx.save(); ctx.setLineDash([lw * 0.75, lw * 0.75]); ctx.strokeStyle = stripe; ctx.lineWidth = lw * 1.35; ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(nx, ny); ctx.stroke(); ctx.restore(); }
       seg(legs, limb(0, hipY, L1, thigh, L2, shin, face), 0, hipY);
       seg(col, limb(shA[0], shA[1], aL, upA, fL, foA, face), shA[0], shA[1]);
       var hx = nx + face * Math.sin(tilt) * hgt * 0.12, hy = ny - Math.cos(tilt) * hgt * 0.12;

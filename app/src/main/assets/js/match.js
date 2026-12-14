@@ -72,6 +72,7 @@ LiveMatch.prototype = {
   },
   enter: function (t, id) {
     var p = this.P(id);
+    G.restBeforeMatch(p);
     t.played[id] = 1; t.start[id] = this.action; t.fit0[id] = p.fit == null ? 100 : p.fit; t.mr[id] = 6.0;
   },
 
@@ -116,7 +117,7 @@ LiveMatch.prototype = {
   },
   // Fitness right now: drains as he plays (faster when attacking, and for older legs)
   fit: function (t, id) {
-    var p = this.P(id), per = (p.p === 'G' ? 0.08 : p.a > 30 ? 0.22 : 0.19) * (1 + t.ment * 0.15) * (t.press === 'high' ? 1.2 : t.press === 'low' ? 0.9 : 1);
+    var p = this.P(id), per = (p.p === 'G' ? 0.05 : p.a > 30 ? 0.15 : 0.13) * (1 + t.ment * 0.15) * (t.press === 'high' ? 1.12 : t.press === 'low' ? 0.9 : 1);
     return Math.max(0, (t.fit0[id] == null ? 100 : t.fit0[id]) - per * (this.action - (t.start[id] || 0)));
   },
   // A player's working rating right now: ability in his slot, scaled by fitness, halved if injured

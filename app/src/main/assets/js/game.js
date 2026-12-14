@@ -197,6 +197,8 @@ var G = (function () {
     'Daniel Muñoz': 'RB', 'Tyrick Mitchell': 'LB', 'Ismaïla Sarr': 'RW', 'Jack Grealish': 'LW', 'Iliman Ndiaye': 'LW', 'Jordan Pickford': 'GK', 'James Garner': 'CM', 'Dwight McNeil': 'LM',
     'Alisson': 'GK', 'David Raya': 'GK', 'Gianluigi Donnarumma': 'GK', 'Thibaut Courtois': 'GK', 'Manuel Neuer': 'GK', 'Robert Sánchez': 'GK', 'Emiliano Martínez': 'GK', 'Nick Pope': 'GK',
     'Guglielmo Vicario': 'GK', 'André Onana': 'GK', 'Senne Lammens': 'GK', 'Marc-André ter Stegen': 'GK', 'Yann Sommer': 'GK', 'Mike Maignan': 'GK', 'Gregor Kobel': 'GK' };
+  // positions checked by hand (roles.js), added to the list above
+  Object.keys(ROLES_MORE).forEach(function (r) { ROLES_MORE[r].split(',').forEach(function (n) { n = n.trim(); if (n) KNOWN_ROLES[n] = r; }); });
   function roleScores(p) {
     var k = function (x) { return skill(p, x); };
     return { fb: (k('pc') + k('at')) / 2 - (k('df') + k('tk')) / 2, dm: (k('tk') + k('df')) / 2 - (k('at') + k('sh')) / 2, pace: k('pc') - p.r, fin: k('sh') - k('pa') };
@@ -565,7 +567,8 @@ var G = (function () {
         p.ap++;
         // fitness: the live match measured it; games played off-screen take a standard toll
         if (res.live && res.fit && res.fit[id] != null) p.fit = res.fit[id];
-        else p.fit = Math.max(25, (p.fit == null ? 100 : p.fit) - (p.a > 30 ? 33 : 28));
+        else { restBeforeMatch(p); p.fit = Math.max(35, (p.fit == null ? 100 : p.fit) - (p.p === 'G' ? 9 : p.a > 30 ? 24 : 21)); }
+        p.lw = S.week; p.rest = 0;
         // match rating out of 10 (season average shown in the squad screen)
         var mr = res.mr && res.mr[id] != null ? res.mr[id] : clamp(6.2 + gauss() * 0.6 + (goals[id] || 0) + (side[1] ? 0.3 : side[2] ? -0.3 : 0), 4, 9.8);
         p.rs = (p.rs || 0) + mr; p.rn = (p.rn || 0) + 1;
@@ -624,6 +627,13 @@ var G = (function () {
     return out;
   }
   function nextUserFixture() { return userFixtures().filter(function (x) { return x.f.hg === null; })[0] || null; }
+
+  // Fitness: a full match costs about 20 points. Between two games in the same week there are a few days of
+  // rest (half the tiredness goes), and at the end of the week most of the rest goes. So playing league,
+  // cup and European games in one week leaves a regular around 55-65, and a normal week leaves him about 90.
+  function restBeforeMatch(p) {
+    if (p.lw === S.week && !p.rest) { var f = p.fit == null ? 100 : p.fit; p.fit = f + (100 - f) * 0.5; p.rest = 1; }
+  }
 
   // ---------- the date ----------
   var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -702,7 +712,7 @@ var G = (function () {
       [['G', 2], ['D', 6], ['M', 6], ['F', 4]].forEach(function (q) {
         list.filter(function (p) { return p.p === q[0] && !(p.inj > 0) && p.r >= 50; }).sort(function (a, b) { return b.r - a.r; }).slice(0, q[1]).forEach(function (p) {
           p.cp = (p.cp || 0) + 1; p.ci = S.season * 100 + S.week + 1;
-          p.fit = Math.max(40, (p.fit == null ? 100 : p.fit) - 14);
+          p.fit = Math.max(40, (p.fit == null ? 100 : p.fit) - 10);
           if (Math.random() < 0.025) { p.inj = irand(1, 5); if (p.c === S.user) hurt.push(p); }
           if (p.c === S.user) mine.push(p);
         });
@@ -744,7 +754,7 @@ var G = (function () {
       c.cash += tv - w; c.fin.tv += tv; c.fin.wages += w;
       c.squad.forEach(function (id) {
         var p = S.players[id];
-        p.fit = Math.min(100, (p.fit == null ? 100 : p.fit) + 24);       // a week's rest
+        p.fit = Math.min(100, (p.fit == null ? 100 : p.fit) + (100 - (p.fit == null ? 100 : p.fit)) * 0.7);       // a week's rest: most of the tiredness goes, but never all of it
         if (p.ban > 0) { p.ban--; if (p.ban === 0 && c.id === S.user) news(p.n + ' has served his suspension.'); }
         if (p.inj > 0) { p.inj--; if (p.inj === 0 && c.id === S.user) news(p.n + ' is fit again.'); }
       });
@@ -799,6 +809,7 @@ var G = (function () {
     POFR: { name: 'LIGUE 2 PLAY-OFFS', short: 'LIGUE 2 PLAY-OFFS', country: 'FRANCE', weeks: [47, 48, 49], win: 800000, po: 'FRA2' },
     PONL: { name: 'EERSTE DIVISIE PLAY-OFFS', short: 'EERSTE PLAY-OFFS', country: 'NETHERLANDS', weeks: [47, 48, 49], win: 300000, po: 'NED2' }
   };
+
   var CUP_OF = { ENG1: 'FA', ESP1: 'CDR', ITA1: 'CI', GER1: 'DFB', FRA1: 'CDF', NED1: 'KNVB', POR1: 'TP' };
   // English promotion: automatic places, then the play-off places (semi-finals over two legs, final at Wembley)
   var PROMO = { ENG2: { auto: 2, po: [3, 6] }, ENG3: { auto: 2, po: [3, 6] }, ENG4: { auto: 3, po: [4, 7] },
@@ -1660,6 +1671,8 @@ var G = (function () {
         if (S.user != null && S.cups && !S.cups.UCL) migrateEuro();
         if (S.user != null && (!S.leagues.NED1 || !S.leagues.POR1)) migrateLeagues();
         if (S.user != null && !S.academy) academyStart();
+        // positions: real players always get their checked position (older saves had random ones)
+        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.real && KNOWN_ROLES[p.n] && ROLE_GROUP[KNOWN_ROLES[p.n]] === p.p) p.sp = KNOWN_ROLES[p.n]; });
         return true;
       }
     } catch (e) {}
@@ -1692,7 +1705,7 @@ var G = (function () {
   function meta(slot) { try { return JSON.parse(localStorage.getItem(slot + '_meta')); } catch (e) { return null; } }
 
   return {
-    get S() { return S; }, WEEKS: WEEKS, dateOf: dateOf, ACAD_MOVES: ACAD_MOVES, promoteProspect: promoteProspect, academyNextChange: academyNextChange, natOf: natOfP, onDuty: onDuty, INTL_WEEKS: INTL_WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
+    get S() { return S; }, WEEKS: WEEKS, restBeforeMatch: restBeforeMatch, dateOf: dateOf, ACAD_MOVES: ACAD_MOVES, promoteProspect: promoteProspect, academyNextChange: academyNextChange, natOf: natOfP, onDuty: onDuty, INTL_WEEKS: INTL_WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, lgOf: lgOf, euroTable: euroTable, EURO_KEYS: EURO_KEYS, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
     lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
