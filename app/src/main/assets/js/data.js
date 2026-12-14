@@ -47,14 +47,20 @@ var LEAGUE_DATA = [
     'Sparta Rotterdam:63,Fortuna Sittard:63,PEC Zwolle:62,Excelsior:61,Telstar:60,Cambuur:60,ADO Den Haag:60,Willem II:59' },
   { id: 'NED2', name: 'EERSTE DIVISIE', short: 'EERSTE DIV', country: 'NETHERLANDS', tier: 2, nat: 'nl', clubs:
     'NAC Breda:59,Heracles Almelo:59,Volendam:58,Almere City:56,De Graafschap:55,Jong Ajax:55,Jong PSV:55,Vitesse:54,Roda JC:54,RKC Waalwijk:53,' +
-    'Jong AZ:53,Emmen:52,Den Bosch:52,Dordrecht:51,FC Eindhoven:51,VVV-Venlo:51,Jong Utrecht:51,Helmond Sport:50,MVV Maastricht:50,TOP Oss:49' }
+    'Jong AZ:53,Emmen:52,Den Bosch:52,Dordrecht:51,FC Eindhoven:51,VVV-Venlo:51,Jong Utrecht:51,Helmond Sport:50,MVV Maastricht:50,TOP Oss:49' },
+  { id: 'POR1', name: 'PRIMEIRA LIGA', short: 'PRIMEIRA', country: 'PORTUGAL', tier: 1, nat: 'pt', clubs:
+    'Sporting CP:79,Benfica:79,Porto:78,Braga:72,Vitória Guimarães:66,Famalicão:64,Gil Vicente:62,Estoril:62,Moreirense:60,Santa Clara:59,' +
+    'Arouca:58,Rio Ave:58,Nacional:58,Casa Pia:57,Estrela Amadora:56,Alverca:55,Marítimo:54,Académico de Viseu:53' },
+  { id: 'POR2', name: 'LIGA PORTUGAL 2', short: 'LIGA PT 2', country: 'PORTUGAL', tier: 2, nat: 'pt', clubs:
+    'Torreense:60,Tondela:51,AVS:50,Vizela:50,Porto B:50,Benfica B:50,União de Leiria:49,Farense:49,Sporting CP B:49,Chaves:48,' +
+    'Feirense:48,Portimonense:48,Leixões:47,Académica:47,Penafiel:46,Lusitânia Lourosa:45,Felgueiras:44,Amarante:43' }
 ];
 
 // Promotion and relegation: how many clubs swap between each pair of divisions
 var SWAPS = [ ['ENG1', 'ENG2', 3], ['ENG2', 'ENG3', 3], ['ENG3', 'ENG4', 4],
-  ['ESP1', 'ESP2', 3], ['ITA1', 'ITA2', 3], ['GER1', 'GER2', 3], ['FRA1', 'FRA2', 3], ['NED1', 'NED2', 3] ];
+  ['ESP1', 'ESP2', 3], ['ITA1', 'ITA2', 3], ['GER1', 'GER2', 3], ['FRA1', 'FRA2', 3], ['NED1', 'NED2', 3], ['POR1', 'POR2', 2] ];
 // Reserve sides can't be promoted or play in the cup
-var RESERVES = ['Real Sociedad B', 'Celta Fortuna', 'Jong Ajax', 'Jong PSV', 'Jong AZ', 'Jong Utrecht'];
+var RESERVES = ['Real Sociedad B', 'Celta Fortuna', 'Jong Ajax', 'Jong PSV', 'Jong AZ', 'Jong Utrecht', 'Porto B', 'Benfica B', 'Sporting CP B'];
 
 var NAMES = {
   pt: { f: 'João,Diogo,Rafael,Tiago,Gonçalo,Rúben,Nuno,Ricardo,Bruno,André,Pedro,Francisco,Vasco,Rodrigo,Miguel,Fábio,Hugo,Leandro', l: 'Silva,Santos,Ferreira,Pereira,Oliveira,Costa,Rodrigues,Martins,Sousa,Fernandes,Gonçalves,Gomes,Lopes,Marques,Alves,Almeida,Ribeiro,Pinto,Carvalho,Teixeira' },

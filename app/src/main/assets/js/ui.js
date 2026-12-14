@@ -199,15 +199,16 @@ var UI = (function () {
     var S = G.S, c = G.userClub(), lg = G.userLeague();
     if (S.sacked) { replace('sacked'); return; }
     var pos = G.sortedTable(lg).indexOf(c.id) + 1, t = lg.table[c.id];
-    add(h('div', { 'class': 'bar' }, h('h1', null, c.name), h('span', { 'class': 'c' }, seasonName() + (G.seasonOver() ? '' : ' · WK ' + S.week))),
-      h('div', { 'class': 'bar small' }, h('span', null, 'BANK ', h('span', { 'class': c.cash < 0 ? 'r' : 'w' }, money(c.cash))),
+    add(h('div', { 'class': 'bar' }, h('h1', null, c.name), h('span', { 'class': 'c' }, G.dateOf() + (G.seasonOver() ? '' : ' · WK ' + S.week))),
+      h('div', { 'class': 'bar small' }, h('span', null, 'SEASON ', h('span', { 'class': 'w' }, seasonName())),
+        h('span', null, 'BANK ', h('span', { 'class': c.cash < 0 ? 'r' : 'w' }, money(c.cash))),
         h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(c.budget))),
         h('span', null, lg.name + ' ', h('span', { 'class': 'y' }, t.p ? ord(pos) : '-')),
         h('span', null, 'BOARD ', h('span', { 'class': confCls(S.board.conf) }, confWord(S.board.conf)))));
 
     var main = h('div', { 'class': 'split' });
     var left = h('div', { 'class': 'list', style: 'gap:10px' });
-    if (!c.squad.some(function (id) { return S.players[id].real; }))
+    if (typeof REAL_SQUADS !== 'undefined' && REAL_SQUADS[c.name] && !c.squad.some(function (id) { return S.players[id].real; }))
       left.appendChild(h('div', { 'class': 'box', style: 'border-color:var(--red)' }, h('span', { 'class': 'r' }, 'OLD SAVE: '),
         'THIS GAME WAS STARTED BEFORE REAL PLAYERS WERE ADDED. TAP QUIT, THEN NEW GAME, FOR THE REAL SQUADS.'));
     if (G.windowOpen()) left.appendChild(h('div', { 'class': 'box small' + ((S.offers || []).length ? ' tapbox' : ''), style: 'border-color:var(--green)',
@@ -254,6 +255,7 @@ var UI = (function () {
 
     var menu = h('div', { 'class': 'grid' },
       btn('SQUAD', function () { go('squad'); }),
+      btn('ACADEMY', function () { go('academy'); }),
       btn('TACTICS', function () { go('tactics'); }),
       btn('TRANSFERS', function () { go('transfers', 'buy'); }, (S.offers || []).length ? 'go' : ''),
       btn('TABLES', function () { go('table', c.league); }),
@@ -303,7 +305,7 @@ var UI = (function () {
 
   SCREENS.results = function (r) {
     var lg = G.userLeague();
-    add(h('div', { 'class': 'topbar' }, h('h2', null, 'RESULTS · WEEK ' + (G.S.week - 1))));
+    add(h('div', { 'class': 'topbar' }, h('h2', null, 'RESULTS · WEEK ' + (G.S.week - 1) + ' · ' + G.dateOf(G.S.week - 1))));
     if (r.cups.length) {
       add(h('div', { 'class': 'c small' }, 'YOUR CUP TIES'));
       add(h('div', { 'class': 'list' }, r.cups.map(function (x) {
@@ -1004,15 +1006,15 @@ var UI = (function () {
   function posRank(p) { var i = POS_ORDER.indexOf(G.posOf(p)); return i < 0 ? 99 : i; }
   SCREENS.squad = function (sortKey) {
     var c = G.userClub(), xi = G.lineup(c), key = sortKey || 'pos';
-    var cols = [['a', 'AGE'], ['r', 'RAT'], ['fit', 'FIT'], ['avg', 'AVG']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
-    function val(p, k) { return k === 'a' ? p.a : k === 'r' ? p.r : k === 'fit' ? fitOf(p) : k === 'avg' ? (p.rn ? Math.round(p.rs / p.rn * 10) / 10 : 0) : G.skill(p, k); }
+    var cols = [['a', 'AGE'], ['nt', 'NAT'], ['r', 'RAT'], ['fit', 'FIT'], ['avg', 'AVG']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));
+    function val(p, k) { return k === 'a' ? p.a : k === 'nt' ? G.natOf(p) : k === 'r' ? p.r : k === 'fit' ? fitOf(p) : k === 'avg' ? (p.rn ? Math.round(p.rs / p.rn * 10) / 10 : 0) : G.skill(p, k); }
     var list = c.squad.map(plr).sort(function (x, y) {
       if (key === 'pos') return posRank(x) - posRank(y) || y.r - x.r;
-      return key === 'a' ? x.a - y.a : val(y, key) - val(x, key);
+      return key === 'a' ? x.a - y.a : key === 'nt' ? (val(x, 'nt') < val(y, 'nt') ? -1 : 1) : val(y, key) - val(x, key);
     });
     add(topbar('SQUAD · ' + c.squad.length + ' PLAYERS'),
       h('div', { 'class': 'small c' }, 'TAP A HEADING TO SORT · TAP A PLAYER FOR DETAILS'),
-      h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, '★'), ' IN TEAM · ', h('span', { 'class': 'r' }, '+3'), ' INJURED (WEEKS) · ', h('span', { 'class': 'o' }, '◷'), ' CONTRACT ENDING · FIT = FITNESS · AVG = AVERAGE MATCH RATING'));
+      h('div', { 'class': 'small' }, h('span', { 'class': 'y' }, '★'), ' IN TEAM · ', h('span', { 'class': 'r' }, '+3'), ' INJURED (WEEKS) · ', h('span', { 'class': 'y' }, '◆'), ' INTERNATIONAL DUTY · ', h('span', { 'class': 'o' }, '◷'), ' CONTRACT ENDING · FIT = FITNESS · AVG = AVERAGE MATCH RATING'));
     var head = h('tr', null,
       h('th', { 'class': 'sq-name' + (key === 'pos' ? ' on' : ''), onclick: function () { replace('squad', 'pos'); } }, 'POS · PLAYER'),
       cols.map(function (k) { return h('th', { 'class': key === k[0] ? 'on' : '', onclick: function () { replace('squad', k[0]); } }, k[1]); }));
@@ -1028,10 +1030,11 @@ var UI = (function () {
       tb.appendChild(h('tr', { onclick: function () { go('player', p.id); } },
         h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.7em' }, G.posOf(p)), tags, (surname(p.n) ? p.n.split(' ')[0][0] + '. ' + surname(p.n) : p.n),
           p.inj > 0 ? h('span', { 'class': 'r' }, ' +' + p.inj) : null,
+          G.onDuty(p) ? h('span', { 'class': 'y' }, ' ◆') : null,
           G.yearsLeft(p) <= 1 ? h('span', { 'class': 'o' }, ' ◷') : null),
         cols.map(function (k) {
           var v = val(p, k[0]);
-          var cls = k[0] === 'a' ? '' : k[0] === 'fit' ? fitCls(v) : k[0] === 'avg' ? (v ? mrCls(v) : 'dim') : v >= 80 ? 'g' : v >= 65 ? 'w' : v >= 50 ? 'y' : 'r dim';
+          var cls = k[0] === 'a' ? '' : k[0] === 'nt' ? (G.onDuty(p) ? 'y' : 'dim') : k[0] === 'fit' ? fitCls(v) : k[0] === 'avg' ? (v ? mrCls(v) : 'dim') : v >= 80 ? 'g' : v >= 65 ? 'w' : v >= 50 ? 'y' : 'r dim';
           return h('td', { 'class': cls + (key === k[0] ? ' on' : '') }, k[0] === 'fit' ? v + '%' : k[0] === 'avg' ? (v ? v.toFixed(1) : '-') : v);
         })));
     });
@@ -1040,6 +1043,34 @@ var UI = (function () {
     // bring the sorted column into view on narrow screens
     var th = tb.querySelector('th.on');
     if (th && key !== 'pos') { var nameW = tb.querySelector('th.sq-name').getBoundingClientRect().width + 40; sc.scrollLeft = Math.max(0, th.offsetLeft - nameW); }
+  };
+  // ---------- academy ----------
+  SCREENS.academy = function () {
+    var S = G.S, A = S.academy, c = G.userClub();
+    if (!A) { back(); return; }
+    var left = G.ACAD_MOVES - A.used, nx = G.academyNextChange();
+    var msg = h('div', { 'class': 'box', style: 'display:none' });
+    function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
+    add(topbar('ACADEMY'),
+      h('div', { 'class': 'bar small' }, h('span', null, 'MOVES LEFT ', h('span', { 'class': left ? 'g' : 'r' }, left + '/' + G.ACAD_MOVES)),
+        h('span', null, 'SQUAD ' + c.squad.length + '/32'), h('span', null, nx ? 'LIST CHANGES IN ' + nx + (nx === 1 ? ' WEEK' : ' WEEKS') : 'SEASON ENDING')),
+      h('div', { 'class': 'small dim' }, 'YOUNGSTERS AGED 15-18. MOVE UP TO ' + G.ACAD_MOVES + ' A SEASON INTO THE FIRST TEAM. EVERY 4 WEEKS A FEW LEAVE AND NEW ONES ARRIVE, SO DON\'T WAIT TOO LONG ON A GEM.'), msg);
+    var tb = h('table', { 'class': 'squad' }, h('tr', null, h('th', { 'class': 'sq-name' }, 'POS · PLAYER'), ['AGE', 'NAT', 'RAT', 'POT'].map(function (x) { return h('th', null, x); }), h('th', null, '')));
+    A.list.slice().sort(function (x, y) { return y.pot - x.pot; }).forEach(function (p) {
+      var up = btn('MOVE UP', function () {
+        if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'SURE?'; return; }
+        var err = G.promoteProspect(p.id); if (err) { say(err); this.textContent = 'MOVE UP'; this.dataset.sure = ''; return; }
+        autosave(); replace('academy');
+      }, 'go', left <= 0);
+      tb.appendChild(h('tr', { onclick: function () { say(p.n + ' · ' + NATIONS[G.natOf(p)] + ' · ' + ROLE_NAME[G.posOf(p)], 'hl'); } },
+        h('td', { 'class': 'sq-name' }, h('span', { 'class': 'pos' + p.p, style: 'display:inline-block;width:1.7em' }, G.posOf(p)), p.n.split(' ')[0][0] + '. ' + (surname(p.n) || p.n),
+          p.isNew ? h('span', { 'class': 'y' }, ' NEW') : null),
+        h('td', null, p.a), h('td', { 'class': 'dim' }, G.natOf(p)),
+        h('td', { 'class': p.r >= 65 ? 'g' : p.r >= 50 ? 'w' : p.r >= 40 ? 'y' : 'r dim' }, p.r),
+        h('td', { 'class': p.pot >= 80 ? 'g' : p.pot >= 68 ? 'w' : p.pot >= 55 ? 'y' : 'r dim' }, p.pot),
+        h('td', null, up)));
+    });
+    add(h('div', { 'class': 'scroll' }, tb), h('div', { 'class': 'small dim' }, 'RAT = ABILITY NOW · POT = HOW GOOD HE CAN BECOME · NEW = ARRIVED IN THE LAST CHANGE'));
   };
   // ---------- tables ----------
   SCREENS.table = function (lid) {
@@ -1066,8 +1097,9 @@ var UI = (function () {
         ['W', 'D', 'L', 'F', 'A', 'PTS'].map(function (x, i) { return h('th', { 'class': 'c' + (i === 0 ? ' sep' : '') }, x); }),
         ['W', 'D', 'L', 'F', 'A', 'PTS'].map(function (x, i) { return h('th', { 'class': 'o' + (i === 0 ? ' sep' : '') }, x); }),
         h('th', { 'class': 'sep' }, 'FORM')));
+    var upSet = G.sortedTable(lg).filter(function (c) { return !club(c).res; }).slice(0, upN);      // reserve sides can't go up
     G.sortedTable(lg).forEach(function (cid, i) {
-      var t = lg.table[cid], r = rec[cid], cls = (cid === G.S.user ? 'me ' : '') + (i < upN ? 'up' : i >= poA && i <= poB ? 'po' : i >= n - downN ? 'down' : '');
+      var t = lg.table[cid], r = rec[cid], cls = (cid === G.S.user ? 'me ' : '') + (upSet.indexOf(cid) >= 0 ? 'up' : i >= poA && i <= poB ? 'po' : i >= n - downN ? 'down' : '');
       function part(x) { return [x.w, x.d, x.l, x.gf, x.ga].map(function (v, j) { return h('td', { 'class': j === 0 ? 'sep' : '' }, v); }).concat([h('td', { 'class': 'w' }, x.pts)]); }
       tb.appendChild(h('tr', { 'class': cls }, h('td', { 'class': 'club stk1' }, h('span', { 'class': 'pn' }, i + 1), club(cid).name),
         h('td', { 'class': 'sep' }, t.p), h('td', null, gd(t)), h('td', { 'class': 'w' }, t.pts),
@@ -1075,7 +1107,7 @@ var UI = (function () {
         part(r.h), part(r.a),
         h('td', { 'class': 'sep form' }, (t.form || '').split('').map(function (c) { return h('span', { 'class': c === 'W' ? 'g' : c === 'L' ? 'r' : 'y' }, c); }))));
     });
-    if (pr) add(h('div', { 'class': 'small' }, h('span', { 'class': 'g' }, '■ PROMOTED'), '  ', h('span', { 'class': 'y' }, '■ PLAY-OFFS (' + pr.po[0] + 'TH-' + pr.po[1] + 'TH)'), '  ', h('span', { 'class': 'r' }, '■ RELEGATED')));
+    if (pr) add(h('div', { 'class': 'small' }, h('span', { 'class': 'g' }, '■ PROMOTED'), '  ', pr.po[0] > 0 ? h('span', { 'class': 'y' }, '■ PLAY-OFFS (' + pr.po[0] + 'TH-' + pr.po[1] + 'TH)') : null, '  ', h('span', { 'class': 'r' }, '■ RELEGATED')));
     else if (downN) add(h('div', { 'class': 'small' }, h('span', { 'class': 'r' }, '■ RELEGATED')));
     add(h('div', { 'class': 'small c' }, 'SWIPE ACROSS FOR HOME AND AWAY RECORDS'), h('div', { 'class': 'scroll' }, tb));
   };
@@ -1098,7 +1130,7 @@ var UI = (function () {
         if (f.pen) { res += 'P'; cls = f.win === me ? 'g' : 'r'; }
       }
       l.appendChild(h('div', { 'class': 'item' + (x.week === G.S.week ? ' sel' : '') },
-        h('span', { 'class': 'c small', style: 'width:2.6em' }, 'W' + x.week), h('span', { style: 'width:1.4em' }, home ? 'H' : 'A'),
+        h('span', { 'class': 'c small', style: 'width:5.2em' }, G.dateOf(x.week, null, true)), h('span', { style: 'width:1.4em' }, home ? 'H' : 'A'),
         h('span', { 'class': 'grow' }, opp.name, x.tag ? h('span', { 'class': 'small c' }, ' ' + x.tag) : null), h('span', { 'class': cls, style: 'width:3em;text-align:right' }, res)));
     });
     add(l);
@@ -1122,7 +1154,7 @@ var UI = (function () {
 
   SCREENS.news = function () {
     add(topbar('NEWS'));
-    add(h('div', { 'class': 'list' }, G.S.news.map(function (n) { return h('div', { 'class': 'item' }, h('span', { 'class': 'c small', style: 'width:3.5em' }, 'W' + n.w), h('span', { 'class': 'grow', style: 'white-space:normal' }, n.t)); })));
+    add(h('div', { 'class': 'list' }, G.S.news.map(function (n) { return h('div', { 'class': 'item' }, h('span', { 'class': 'c small', style: 'width:4.6em' }, G.dateOf(n.w, n.s, true)), h('span', { 'class': 'grow', style: 'white-space:normal' }, n.t)); })));
   };
 
   SCREENS.save = function () {
@@ -1177,10 +1209,10 @@ var UI = (function () {
     var msg = h('div', { 'class': 'box', style: 'display:none' });
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
-      h('div', { 'class': 'box' }, row('CLUB', c.name), row('POSITION', POS[p.p] + ' · ' + ROLE_NAME[G.posOf(p)], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
+      h('div', { 'class': 'box' }, row('CLUB', c.name), row('NATIONALITY', NATIONS[G.natOf(p)] || G.natOf(p)), row('POSITION', POS[p.p] + ' · ' + ROLE_NAME[G.posOf(p)], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
         row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
         row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
-        row('APPEARANCES', p.ap), row('GOALS', p.g),
+        row('APPEARANCES', p.ap), row('GOALS', p.g), p.cp ? row('INTERNATIONAL CALL-UPS', p.cp + (G.onDuty(p) ? ' · AWAY ON DUTY' : ''), G.onDuty(p) ? 'y' : 'w') : null,
         row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')),
       h('div', { 'class': 'box skills' }, h('div', { 'class': 'c small' }, 'SKILLS'), G.SKILLS.map(function (k) {
         var v = G.skill(p, k[0]);
