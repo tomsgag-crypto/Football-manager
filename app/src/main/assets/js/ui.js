@@ -174,25 +174,35 @@ var UI = (function () {
   SCREENS.leaders = function (o) {
     var S = G.S, c = club(S.user);
     add(topbar('TOP PLAYERS'));
-    add(h('div', { 'class': 'chips' }, btn('MY TEAM', function () { replace('leaders', { lg: o.lg, mine: true }); }, o.mine ? 'on' : 'alt'),
-      Object.keys(S.leagues).map(function (id) { return btn(S.leagues[id].short || S.leagues[id].name, function () { replace('leaders', { lg: id, mine: false }); }, !o.mine && o.lg === id ? 'on' : 'alt'); })));
+    add(h('div', { 'class': 'chips' }, btn('MY TEAM', function () { replace('leaders', { lg: o.lg, mine: true, stat: o.stat }); }, o.mine ? 'on' : 'alt'),
+      Object.keys(S.leagues).map(function (id) { return btn(S.leagues[id].short || S.leagues[id].name, function () { replace('leaders', { lg: id, mine: false, stat: o.stat }); }, !o.mine && o.lg === id ? 'on' : 'alt'); })));
     var pool = (o.mine ? c.squad : [].concat.apply([], S.leagues[o.lg].clubs.map(function (cid) { return S.clubs[cid].squad; })))
       .map(function (id) { return S.players[id]; }).filter(Boolean);
     add(h('h2', { 'class': 'c' }, o.mine ? c.name : S.leagues[o.lg].name));
     var most = pool.reduce(function (a, p) { return Math.max(a, p.rn || 0); }, 0), minGames = o.mine ? 1 : Math.max(1, Math.round(most * 0.4));
-    function row(p, i, val, cls) {
+    var stat = o.stat || 'g', mx = function (k) { return pool.reduce(function (a, p) { return Math.max(a, p[k] || 0); }, 0); };
+    var minPass = o.mine ? 1 : Math.max(10, Math.round(mx('pa') * 0.4)), minShots = o.mine ? 1 : Math.max(5, Math.round(mx('sh') * 0.35));
+    function row(p, i, val, cls, sub) {
       return h('div', { 'class': 'item' + (p.c === S.user ? ' me' : ''), onclick: function () { go('player', p.id); } }, h('span', { 'class': 'dim', style: 'width:1.6em' }, i + 1),
-        h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · ' + (p.rn || 0) + ' GAMES')),
+        h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, club(p.c).name + ' · ' + (sub || (p.rn || 0) + ' GAMES'))),
         h('span', { 'class': 'num ' + cls, style: 'font-size:1.3em' }, val));
     }
-    var scorers = pool.filter(function (p) { return p.g > 0; }).sort(function (a, b) { return b.g - a.g || (a.rn || 0) - (b.rn || 0); }).slice(0, 20);
-    var perf = pool.filter(function (p) { return (p.rn || 0) >= minGames; }).sort(function (a, b) { return b.rs / b.rn - a.rs / a.rn; }).slice(0, 20);
-    var cols = h('div', { 'class': 'split' });
-    cols.appendChild(h('div', { 'class': 'list' }, h('div', { 'class': 'c' }, 'TOP SCORERS (ALL GAMES)'),
-      scorers.length ? scorers.map(function (p, i) { return row(p, i, p.g, 'y'); }) : h('div', { 'class': 'dim' }, 'NO GOALS YET')));
-    cols.appendChild(h('div', { 'class': 'list' }, h('div', { 'class': 'c' }, 'TOP PERFORMERS (AVG RATING' + (minGames > 1 ? ', ' + minGames + '+ GAMES' : '') + ')'),
-      perf.length ? perf.map(function (p, i) { var v = p.rs / p.rn; return row(p, i, v.toFixed(2), mrCls(v)); }) : h('div', { 'class': 'dim' }, 'NO GAMES PLAYED YET')));
-    add(cols);
+    var pc = function (a, b) { return b ? Math.round(1000 * a / b) / 10 : 0; };
+    var STATS = {
+      g: { n: 'GOALS', title: 'TOP SCORERS (ALL GAMES)', f: function (p) { return p.g > 0; }, v: function (p) { return p.g; }, show: function (p) { return p.g; }, cls: 'y', sub: function (p) { return (p.ap || 0) + ' GAMES'; } },
+      a: { n: 'ASSISTS', title: 'MOST ASSISTS', f: function (p) { return p.as > 0; }, v: function (p) { return p.as; }, show: function (p) { return p.as; }, cls: 'y', sub: function (p) { return (p.ap || 0) + ' GAMES'; } },
+      ga: { n: 'GOALS + ASSISTS', title: 'GOALS + ASSISTS', f: function (p) { return (p.g || 0) + (p.as || 0) > 0; }, v: function (p) { return (p.g || 0) + (p.as || 0); }, show: function (p) { return (p.g || 0) + (p.as || 0); }, cls: 'y', sub: function (p) { return (p.g || 0) + ' G · ' + (p.as || 0) + ' A'; } },
+      r: { n: 'RATING', title: 'TOP PERFORMERS (AVG RATING' + (minGames > 1 ? ', ' + minGames + '+ GAMES' : '') + ')', f: function (p) { return (p.rn || 0) >= minGames; }, v: function (p) { return p.rs / p.rn; }, show: function (p) { return (p.rs / p.rn).toFixed(2); }, clsf: function (p) { return mrCls(p.rs / p.rn); } },
+      pp: { n: 'PASS %', title: 'BEST PASSING (' + minPass + '+ PASSES)', f: function (p) { return (p.pa || 0) >= minPass; }, v: function (p) { return p.pk / p.pa; }, show: function (p) { return pc(p.pk, p.pa) + '%'; }, cls: 'g', sub: function (p) { return p.pk + '/' + p.pa; } },
+      cv: { n: 'GOALS PER SHOT', title: 'SHOT CONVERSION (' + minShots + '+ SHOTS)', f: function (p) { return (p.sh || 0) >= minShots && p.g > 0; }, v: function (p) { return p.g / p.sh; }, show: function (p) { return pc(p.g, p.sh) + '%'; }, cls: 'g', sub: function (p) { return p.g + ' FROM ' + p.sh + ' SHOTS'; } },
+      ot: { n: 'SHOTS ON TARGET %', title: 'ON-TARGET % (' + minShots + '+ SHOTS)', f: function (p) { return (p.sh || 0) >= minShots; }, v: function (p) { return p.so / p.sh; }, show: function (p) { return pc(p.so, p.sh) + '%'; }, cls: 'g', sub: function (p) { return p.so + '/' + p.sh + ' SHOTS'; } },
+      sh: { n: 'SHOTS', title: 'MOST SHOTS', f: function (p) { return p.sh > 0; }, v: function (p) { return p.sh; }, show: function (p) { return p.sh; }, cls: 'y', sub: function (p) { return (p.so || 0) + ' ON TARGET'; } }
+    };
+    add(h('div', { 'class': 'chips' }, Object.keys(STATS).map(function (k) { return btn(STATS[k].n, function () { replace('leaders', { lg: o.lg, mine: o.mine, stat: k }); }, k === stat ? 'on' : 'alt'); })));
+    var st = STATS[stat] || STATS.g;
+    var rows = pool.filter(st.f).sort(function (a, b) { return st.v(b) - st.v(a) || (b.ap || 0) - (a.ap || 0); }).slice(0, 25);
+    add(h('div', { 'class': 'list' }, h('div', { 'class': 'c' }, st.title),
+      rows.length ? rows.map(function (p, i) { return row(p, i, st.show(p), st.clsf ? st.clsf(p) : st.cls, st.sub ? st.sub(p) : null); }) : h('div', { 'class': 'dim' }, 'NOTHING TO SHOW YET')));
   };
 
   SCREENS.hub = function () {
@@ -236,6 +246,7 @@ var UI = (function () {
         var home = fx.f.h === c.id, opp = club(home ? fx.f.a : fx.f.h), olg = G.lgOf(opp), ot = olg.table[opp.id] || {};
         left.appendChild(h('div', { 'class': 'box hl' },
           h('div', { 'class': 'c small' }, 'NEXT MATCH · ' + fx.name + (fx.round ? ' · ' + fx.round : '')),
+          h('div', { 'class': 'small y' }, (fx.mid ? 'MIDWEEK · ' : 'WEEKEND · ') + G.dateOf(S.week, null, true, !!fx.mid)),
           h('h2', { 'class': 'w' }, (home ? 'V ' : '@ ') + opp.name + (home ? ' (H)' : ' (A)')),
           h('div', { 'class': 'small' }, opp.league === 'EUR' ? (opp.country || 'EUROPE') + ' · ' : opp.league !== c.league ? olg.name + ' · ' : '',
             (ot.p ? ord(G.sortedTable(olg).indexOf(opp.id) + 1) + ' · ' : '') + stars(opp.str) + (ot.form ? ' · FORM ' + ot.form : ''))));
@@ -310,7 +321,7 @@ var UI = (function () {
       add(h('div', { 'class': 'c small' }, 'YOUR CUP TIES'));
       add(h('div', { 'class': 'list' }, r.cups.map(function (x) {
         var win = x.f.win === G.S.user;
-        return h('div', { 'class': 'item me' }, h('span', { 'class': 'grow' }, G.CUPS[x.comp].name + ' ' + x.round + ': ' + club(x.f.h).name + ' ' + x.f.hg + '-' + x.f.ag + ' ' + club(x.f.a).name + (x.f.pen ? ' (PENS)' : '')),
+        return h('div', { 'class': 'item me' }, h('span', { 'class': 'c small', style: 'width:5.2em' }, G.dateOf(G.S.week - 1, null, true, true)), h('span', { 'class': 'grow' }, G.CUPS[x.comp].name + ' ' + x.round + ': ' + club(x.f.h).name + ' ' + x.f.hg + '-' + x.f.ag + ' ' + club(x.f.a).name + (x.f.pen ? ' (PENS)' : '')),
           h('span', { 'class': win ? 'g' : 'r' }, win ? 'THROUGH' : 'OUT'));
       })));
     }
@@ -1186,7 +1197,7 @@ var UI = (function () {
     Object.keys(G.S.cups).forEach(function (k) {
       G.S.cups[k].rounds.forEach(function (r) { r.ties.forEach(function (t) { if (t.h === me || t.a === me) all.push({ week: r.week, f: t, tag: k }); }); });
     });
-    all.sort(function (a, b) { return a.week - b.week || (a.tag ? 1 : -1); });
+    all.sort(function (a, b) { return a.week - b.week || (a.tag ? -1 : 1); });
     all.forEach(function (x) {
       var f = x.f, home = f.h === me, opp = club(home ? f.a : f.h), res = '', cls = '';
       if (f.hg !== null) {
@@ -1195,7 +1206,7 @@ var UI = (function () {
         if (f.pen) { res += 'P'; cls = f.win === me ? 'g' : 'r'; }
       }
       l.appendChild(h('div', { 'class': 'item' + (x.week === G.S.week ? ' sel' : '') },
-        h('span', { 'class': 'c small', style: 'width:5.2em' }, G.dateOf(x.week, null, true)), h('span', { style: 'width:1.4em' }, home ? 'H' : 'A'),
+        h('span', { 'class': 'c small', style: 'width:5.2em' }, G.dateOf(x.week, null, true, !!x.tag)), h('span', { style: 'width:1.4em' }, home ? 'H' : 'A'),
         h('span', { 'class': 'grow' }, opp.name, x.tag ? h('span', { 'class': 'small c' }, ' ' + x.tag) : null), h('span', { 'class': cls, style: 'width:3em;text-align:right' }, res)));
     });
     add(l);
@@ -1269,15 +1280,15 @@ var UI = (function () {
   SCREENS.player = function (pid) {
     var p = plr(pid);
     if (!p) { back(); return; }
-    var mine = p.c === G.S.user, c = club(p.c), POS = { G: 'GOALKEEPER', D: 'DEFENDER', M: 'MIDFIELDER', F: 'FORWARD' };
+    var mine = p.c === G.S.user, c = club(p.c) || { name: 'FREE AGENT' }, POS = { G: 'GOALKEEPER', D: 'DEFENDER', M: 'MIDFIELDER', F: 'FORWARD' };
     var potTxt = p.pot - p.r >= 8 ? 'BRIGHT' : p.pot - p.r >= 3 ? 'SOME' : 'AT PEAK';
     var msg = h('div', { 'class': 'box', style: 'display:none' });
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar(mine ? 'PLAYER' : c.name), h('h1', null, p.n),
       h('div', { 'class': 'box' }, row('CLUB', c.name), row('NATIONALITY', NATIONS[G.natOf(p)] || G.natOf(p)), row('POSITION', POS[p.p] + ' · ' + ROLE_NAME[G.posOf(p)], 'pos' + p.p), row('AGE', p.a), row('RATING', p.r, 'y'), row('FITNESS', fitOf(p) + '%', fitCls(fitOf(p))), row('AVG MATCH RATING', p.rn ? (p.rs / p.rn).toFixed(1) + ' (' + p.rn + ' GAMES)' : '-'), row('POTENTIAL', potTxt),
         row('VALUE', money(G.value(p))), row('WAGE', money(G.wage(p)) + '/WK'),
-        row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT', G.yearsLeft(p) <= 1 ? 'o' : 'w'),
-        row('APPEARANCES', p.ap), row('GOALS', p.g), p.cp ? row('INTERNATIONAL CALL-UPS', p.cp + (G.onDuty(p) ? ' · AWAY ON DUTY' : ''), G.onDuty(p) ? 'y' : 'w') : null,
+        G.isFree(p) ? row('CONTRACT', 'OUT OF CONTRACT', 'g') : row('CONTRACT', 'TO ' + (p.ct + 1) + ' · ' + G.yearsLeft(p) + ' YR' + (G.yearsLeft(p) === 1 ? '' : 'S') + ' LEFT' + (p.pre != null ? ' · JOINING ' + club(p.pre).name : ''), G.yearsLeft(p) <= 1 ? 'o' : 'w'),
+        row('APPEARANCES', p.ap), row('GOALS', p.g), row('ASSISTS', p.as || 0), row('PASS ACCURACY', p.pa ? Math.round(100 * p.pk / p.pa) + '%' : '-'), row('SHOTS (ON TARGET)', (p.sh || 0) + ' (' + (p.so || 0) + ')'), row('GOALS PER SHOT', p.sh ? Math.round(100 * p.g / p.sh) + '%' : '-'), p.cp ? row('INTERNATIONAL CALL-UPS', p.cp + (G.onDuty(p) ? ' · AWAY ON DUTY' : ''), G.onDuty(p) ? 'y' : 'w') : null,
         row('FITNESS', p.inj > 0 ? 'INJURED (' + p.inj + ' WK)' : 'FIT', p.inj > 0 ? 'r' : 'g')),
       h('div', { 'class': 'box skills' }, h('div', { 'class': 'c small' }, 'SKILLS'), G.SKILLS.map(function (k) {
         var v = G.skill(p, k[0]);
@@ -1290,12 +1301,28 @@ var UI = (function () {
         })));
     }
     if (!mine) {
-      var ask = G.askingPrice(p);
-      add(h('div', { 'class': 'box hl' }, row('ASKING PRICE', money(ask), 'y'), row('YOUR BUDGET', money(G.userClub().budget)),
-        !G.windowOpen() ? h('div', { 'class': 'r small' }, 'THE WINDOW IS SHUT. YOU CAN BUY IN WEEKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ' AND ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + '.') : null));
-      add(h('div', { 'class': 'row-btns' },
-        btn('BID ' + money(Math.round(ask * 0.8 / 1000) * 1000), function () { var r = G.tryBuy(pid, Math.round(ask * 0.8 / 1000) * 1000); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'alt', !G.windowOpen()),
-        btn('PAY ' + money(ask), function () { var r = G.tryBuy(pid, ask); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !G.windowOpen())));
+      var me0 = G.userClub(), free = G.isFree(p), pre = G.preEligible(p), ask = free || pre ? 0 : G.askingPrice(p);
+      var wa = G.wageAsk(p, me0), rv = G.rivalsFor(p, ask), bw = G.baseWage(p), WO = [1, 1.25, 1.5, 2, 2.5];
+      var wm = wa.no ? 1 : (WO.filter(function (x) { return x >= wa.mult - 0.001; })[0] || 2.5), chips = [];
+      var canBuy = free || pre || G.windowOpen();
+      function wl(x) { return money(Math.round(bw * x / 50) * 50) + '/WK'; }
+      add(h('div', { 'class': 'box hl' },
+        row(free ? 'TRANSFER FEE' : pre ? 'TRANSFER FEE (CONTRACT ENDING)' : 'ASKING PRICE', free || pre ? 'FREE' : money(ask), 'y'), row('YOUR BUDGET', money(me0.budget)),
+        row('WAGE HE WANTS', wa.no ? 'WON\'T JOIN YOU' : wl(wa.mult), wa.no ? 'r' : 'w'),
+        wa.no ? h('div', { 'class': 'r small' }, 'HE DOESN\'T THINK ' + me0.name + ' ARE BIG ENOUGH. NO WAGE WILL CHANGE HIS MIND.') : wa.gap > 0 ? h('div', { 'class': 'o small' }, 'HE THINKS HE\'S TOO GOOD FOR YOUR CLUB, SO HE WANTS EXTRA MONEY.') : null,
+        rv.length ? h('div', { 'class': 'o small' }, 'OTHER CLUBS INTERESTED: ' + rv.slice(0, 3).map(function (c) { return c.name; }).join(', ') + (rv.length > 3 ? ' +' + (rv.length - 3) + ' MORE' : '') + '. A BIGGER CLUB MAY BEAT YOU TO HIM.') : null,
+        pre ? h('div', { 'class': 'g small' }, 'HIS CONTRACT ENDS THIS SUMMER, SO YOU CAN AGREE A FREE TRANSFER NOW. HE JOINS AFTER THE SEASON.') : null,
+        p.pre != null ? h('div', { 'class': 'r small' }, 'HE HAS ALREADY AGREED TO JOIN ' + club(p.pre).name + '.') : null,
+        !canBuy ? h('div', { 'class': 'r small' }, 'THE WINDOW IS SHUT. YOU CAN BUY IN WEEKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ' AND ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + '.') : null));
+      if (!wa.no) {
+        add(h('div', { 'class': 'c small' }, 'WAGE YOU OFFER:'), h('div', { 'class': 'chips wrap' }, WO.map(function (x) {
+          var b = btn(wl(x), function () { wm = x; chips.forEach(function (c, i) { c.className = WO[i] === wm ? 'on' : 'alt'; }); }, x === wm ? 'on' : 'alt'); chips.push(b); return b;
+        })));
+      }
+      if (free || pre) add(h('div', { 'class': 'row-btns' }, btn(pre ? 'AGREE FREE TRANSFER' : 'SIGN HIM', function () { var r = G.tryBuy(pid, 0, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !canBuy || wa.no || p.pre != null)));
+      else add(h('div', { 'class': 'row-btns' },
+        btn('BID ' + money(Math.round(ask * 0.8 / 1000) * 1000), function () { var r = G.tryBuy(pid, Math.round(ask * 0.8 / 1000) * 1000, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'alt', !canBuy || wa.no),
+        btn('PAY ' + money(ask), function () { var r = G.tryBuy(pid, ask, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !canBuy || wa.no)));
     } else {
       var offer = (G.S.offers || []).filter(function (o) { return o.pid === pid; })[0];
       var bx = h('div', { 'class': 'list', style: 'gap:8px' });
@@ -1323,7 +1350,7 @@ var UI = (function () {
     add(topbar('TRANSFERS'),
       h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/32'),
         h('span', { 'class': G.windowOpen() ? 'g' : 'r' }, G.windowOpen() ? 'WINDOW OPEN' : 'WINDOW SHUT (WKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ', ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + ')')),
-      h('div', { 'class': 'chips' }, [['buy', 'BUY'], ['offers', 'OFFERS (' + (S.offers || []).length + ')'], ['news', 'DONE DEALS']].map(function (x) {
+      h('div', { 'class': 'chips' }, [['buy', 'BUY'], ['free', 'FREE AGENTS'], ['offers', 'OFFERS (' + (S.offers || []).length + ')'], ['news', 'DONE DEALS']].map(function (x) {
         return btn(x[1], function () { replace('transfers', x[0]); }, x[0] === tab ? 'on' : 'alt');
       })));
     if (tab === 'offers') {
@@ -1356,19 +1383,25 @@ var UI = (function () {
     if (f.price == null) f.price = 'budget';
     ['minR', 'maxR', 'minA', 'maxA', 'skill', 'minS'].forEach(function (k) { if (f[k] == null) f[k] = k === 'skill' ? '' : 0; });
     if (!f.pos) f.pos = 'ALL'; if (!f.sort) f.sort = 'r';
+    var freeTab = tab === 'free';
     var SK = { pa: 'PASSING', pc: 'PACE', sh: 'SHOOTING', tk: 'TACKLING', gk: 'GOALKEEPING', at: 'ATTACKING', df: 'DEFENDING' };
     // a drop-down filter that redraws the list when changed
     function range(a, b, st) { var o = []; for (var v = a; v <= b; v += st) o.push([v, String(v)]); return o; }
     function pick(label, key, opts, num) {
-      var sel = h('select', { onchange: function () { f[key] = num ? +sel.value : sel.value; replace('transfers', 'buy'); } },
+      var sel = h('select', { onchange: function () { f[key] = num ? +sel.value : sel.value; replace('transfers', tab); } },
         opts.map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (String(o[0]) === String(f[key])) e.selected = true; return e; }));
       return label ? h('label', { 'class': 'flt' }, h('span', { 'class': 'small c' }, label), sel) : sel;
     }
     var maxP = f.price === 'budget' ? me.budget : f.price === 'any' ? Infinity : +f.price;
-    add(h('div', { 'class': 'chips' }, ['ALL', 'G', 'D', 'M', 'F'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', 'buy'); }, f.pos === x ? 'on' : 'alt'); })),
+    var pend = G.pendingSignings();
+    if (freeTab) add(h('div', { 'class': 'box small' }, S.week >= G.WINDOWS[1][0]
+      ? h('span', null, h('span', { 'class': 'g' }, 'FREE AGENTS: SIGN ANY TIME. '), 'PLAYERS WITH LESS THAN 6 MONTHS LEFT CAN AGREE A FREE TRANSFER NOW AND JOIN IN THE SUMMER (SHOWN WITH THEIR CLUB).')
+      : h('span', null, h('span', { 'class': 'g' }, 'FREE AGENTS: SIGN ANY TIME. '), 'FROM WEEK ' + G.WINDOWS[1][0] + ' (JANUARY) YOU CAN ALSO AGREE FREE TRANSFERS FOR PLAYERS WHOSE CONTRACTS END THIS SEASON.')),
+      pend.length ? h('div', { 'class': 'box small', style: 'border-color:var(--green)' }, h('span', { 'class': 'g' }, 'JOINING YOU IN THE SUMMER: '), pend.map(function (p) { return p.n + ' (' + G.posOf(p) + ', ' + p.r + ')'; }).join(', ')) : null);
+    add(h('div', { 'class': 'chips wrap' }, ['ALL', 'GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'AM', 'LM', 'RM', 'LW', 'RW', 'ST'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', tab); }, f.pos === x ? 'on' : 'alt'); })),
       h('div', { 'class': 'filters' },
-        pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [100e3, '£100K'], [250e3, '£250K'], [500e3, '£500K'], [750e3, '£750K']]
-          .concat((function () { var o = [], top = Math.ceil(G.maxFee() / 1e6); for (var v = 1; v <= top; v++) o.push([v * 1e6, '£' + v + 'M']); return o; })())),
+        (freeTab ? null : pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [100e3, '£100K'], [250e3, '£250K'], [500e3, '£500K'], [750e3, '£750K']]
+          .concat((function () { var o = [], top = Math.ceil(G.maxFee() / 1e6); for (var v = 1; v <= top; v++) o.push([v * 1e6, '£' + v + 'M']); return o; })()))),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'OVERALL FROM - TO'), h('div', { 'class': 'pair' },
           pick('', 'minR', [[0, 'ANY']].concat(range(40, 95, 5)), true), pick('', 'maxR', [[0, 'ANY']].concat(range(45, 99, 5)), true))),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'AGE FROM - TO'), h('div', { 'class': 'pair' },
@@ -1377,12 +1410,15 @@ var UI = (function () {
         f.skill ? pick(SK[f.skill] + ' AT LEAST', 'minS', [[0, 'ANY']].concat([50, 60, 65, 70, 75, 80, 85, 90].map(function (v) { return [v, v + '+']; })), true) : null,
         pick('SORT BY', 'sort', [['r', 'BEST OVERALL'], ['cheap', 'CHEAPEST'], ['a', 'YOUNGEST']].concat(f.skill ? [['skill', 'BEST ' + SK[f.skill]]] : []))));
     var xc = {}, list = Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(function (p) {
-      if (p.c === S.user || (f.pos !== 'ALL' && p.p !== f.pos)) return false;
+      if (p.c === S.user || (f.pos !== 'ALL' && G.posOf(p) !== f.pos)) return false;
+      if (freeTab ? !(G.isFree(p) || G.preEligible(p)) : G.isFree(p)) return false;
+      if (p.pre != null) return false;
       if (f.minR && p.r < f.minR) return false;
       if (f.maxA && p.a > f.maxA) return false;
       if (f.minA && p.a < f.minA) return false;
       if (f.maxR && p.r > f.maxR) return false;
       if (f.skill && f.minS && G.skill(p, f.skill) < f.minS) return false;
+      if (freeTab) { p._ask = 0; return true; }
       if (G.value(p) * 0.6 > maxP) return false;
       p._ask = G.askingPrice(p, xc);
       return p._ask <= maxP;
@@ -1390,14 +1426,16 @@ var UI = (function () {
     var sorts = { r: function (a, b) { return b.r - a.r; }, a: function (a, b) { return a.a - b.a || b.pot - a.pot; }, cheap: function (a, b) { return a._ask - b._ask || b.r - a.r; },
       skill: function (a, b) { return G.skill(b, f.skill) - G.skill(a, f.skill) || b.r - a.r; } };
     list.sort(sorts[f.sort] || sorts.r);
-    add(h('div', { 'class': 'bar small c' }, h('span', null, list.length + ' FOUND · TAP TO BID · RED PRICE = OVER BUDGET'), h('span', null, f.skill ? SK[f.skill].slice(0, 3) + ' · RATING' : 'RATING')));
+    if (freeTab) list.sort(function (a, b) { return (G.isFree(b) ? 1 : 0) - (G.isFree(a) ? 1 : 0); });
+    add(h('div', { 'class': 'bar small c' }, h('span', null, list.length + ' FOUND · TAP TO ' + (freeTab ? 'SIGN' : 'BID · RED PRICE = OVER BUDGET')), h('span', null, f.skill ? SK[f.skill].slice(0, 3) + ' · RATING' : 'RATING')));
     add(h('div', { 'class': 'list' }, list.slice(0, 60).map(function (p) {
       return h('div', { 'class': 'item', onclick: function () { go('player', p.id); } }, h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)),
-        h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, p.a + 'Y · ' + club(p.c).name + ' · '), h('span', { 'class': 'small ' + (p._ask <= me.budget ? 'y' : 'r') }, money(p._ask))),
+        h('span', { 'class': 'grow' }, p.n, h('br'), h('span', { 'class': 'small dim' }, p.a + 'Y · ' + (club(p.c) ? club(p.c).name : 'FREE AGENT') + ' · '), freeTab ? h('span', { 'class': 'small g' }, G.isFree(p) ? 'SIGN NOW' : 'SUMMER') : h('span', { 'class': 'small ' + (p._ask <= me.budget ? 'y' : 'r') }, money(p._ask))),
         f.skill ? h('span', { 'class': 'num c', style: 'margin-right:.6em' }, G.skill(p, f.skill)) : null,
         h('span', { 'class': 'num w', style: 'font-size:1.3em' }, p.r));
     })));
     if (!list.length) add(h('p', null, 'NOBODY FITS THOSE FILTERS. TRY LOOSENING ONE.'));
+    if (freeTab) { /* price filter doesn't apply */ }
   };
 
   // ---------- stadium ----------

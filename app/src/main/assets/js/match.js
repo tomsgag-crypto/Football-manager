@@ -30,7 +30,7 @@ function LiveMatch(hId, aId, userId) {
   this.ev = [];
   this.log = [];
   this.userId = userId;
-  this.lastPass = [null, null];
+  this.lastPass = [null, null]; this.ps = {};
   this.st = [0, 1].map(function () { return { poss: 0, shots: 0, ot: 0, passes: 0, ok: 0, tackles: 0, saves: 0, corners: 0, fouls: 0, yel: 0, red: 0, pens: 0, wood: 0 }; });
   this.setPiece = null; this.lastAct = null;
   var strs = [hId, aId].map(function (cid) { return G.strength(S.clubs[cid]); });
@@ -128,6 +128,7 @@ LiveMatch.prototype = {
     return Math.round(r);
   },
   // Match rating out of 10, from what he has done this game
+  bump: function (id, k) { if (id == null) return; var o = this.ps[id] || (this.ps[id] = {}); o[k] = (o[k] || 0) + 1; },
   rate: function (t, id, d) { if (id == null || t.mr[id] == null) return; t.mr[id] = Math.max(3, Math.min(10, t.mr[id] + d)); },
   sk: function (t, id, k) {
     var i0 = t.on.indexOf(id), p = this.P(id), base = G.eff(p, t.slots[i0] || p.p, t.roles && t.roles[i0]);
@@ -301,7 +302,7 @@ LiveMatch.prototype = {
         // Intercepted: nearest defender to the middle of the pass wins it
         var mx = (b.x + tp.x) / 2, my = (b.y + tp.y) / 2, best = null, bd = 1e9;
         def.on.forEach(function (id) { var p = def.pos[id], d = Math.hypot(p.x - mx, p.y - my); if (d < bd && !def.injured[id]) { bd = d; best = id; } });
-        this.st[att.side].passes++;
+        this.st[att.side].passes++; this.bump(carrier, 'pa');
         var crossIn = this.progress(att, tp.x) > 0.84 && Math.abs(b.y - 32) > 18;
         if (Math.random() < K.foul * 0.5) {
           out = this.foul(att, def, to, best, mx, my, m, from);
@@ -321,7 +322,7 @@ LiveMatch.prototype = {
           this.ball = { team: def.side, carrier: best, x: mx, y: my };
         }
       } else {
-        this.st[att.side].passes++; this.st[att.side].ok++;
+        this.st[att.side].passes++; this.st[att.side].ok++; this.bump(carrier, 'pa'); this.bump(carrier, 'pk');
         var wide = Math.abs(b.y - 32) > 18, tbox = this.progress(att, tp.x) > 0.84 && Math.abs(tp.y - 32) < 20;
         this.rate(att, carrier, dist > 25 ? 0.06 : 0.03);
         this.lastPass[att.side] = carrier;
@@ -389,7 +390,7 @@ LiveMatch.prototype = {
       : Math.max(0.03, Math.min(0.6, K.goal * Math.exp((sA - sD) / K.gs + duel + unit + tac) * mult));
     var goalX = att.side ? 0 : 100, gy = 32 + (Math.random() - 0.5) * 6, out;
     var NAME = { long: 'FROM DISTANCE', box: '', tapin: 'TAP IN', header: 'HEADER', volley: 'VOLLEY', overhead: 'OVERHEAD KICK', freekick: 'FREE KICK', penalty: 'PENALTY' }[type];
-    this.rate(att, carrier, 0.02); this.st[att.side].shots++;
+    this.rate(att, carrier, 0.02); this.st[att.side].shots++; this.bump(carrier, 'sh');
     var info = { shooter: carrier, keeper: keeper, def: this.nearestDef(def, carrier), type: type, crosser: o.crosser, wall: o.wall || null, team: att.side };
     // own goal: a cross or scramble in the box turned in by a defender
     var ogP = type === 'header' || type === 'tapin' || (type === 'box' && o.crosser != null) || type === 'volley' ? 0.009 : 0;
@@ -407,8 +408,9 @@ LiveMatch.prototype = {
       return out;
     }
     if (Math.random() < pGoal) {
-      this.score[att.side]++; this.st[att.side].ot++;
-      this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier, how: type });
+      this.score[att.side]++; this.st[att.side].ot++; this.bump(carrier, 'so');
+      var ast0 = o.crosser != null ? o.crosser : this.lastPass[att.side]; if (ast0 === carrier || att.on.indexOf(ast0) < 0) ast0 = null;
+      this.ev.push({ m: m, side: att.side ? 'a' : 'h', type: 'goal', pid: carrier, how: type, ast: ast0 });
       this.say(m, 'GOAL! ' + this.P(carrier).n + (NAME ? ' (' + NAME + ')' : '') + ' - ' + att.club.name, 'goal');
       this.rate(att, carrier, type === 'overhead' ? 1.3 : type === 'long' || type === 'freekick' ? 1.1 : type === 'penalty' ? 0.6 : 0.9);
       var ast = o.crosser != null ? o.crosser : this.lastPass[att.side];
@@ -427,7 +429,7 @@ LiveMatch.prototype = {
       if (wood || liner != null) {
         var line = type === 'penalty' ? 'PENALTY BY ' + who : type === 'header' ? 'HEADER FROM ' + who : type === 'volley' ? who + ' VOLLEYS' : type === 'overhead' ? 'OVERHEAD KICK FROM ' + who : type === 'long' ? who + ' TRIES FROM DISTANCE' : type === 'freekick' ? who + ' FREE KICK' : 'SHOT BY ' + who;
         if (wood) { this.st[att.side].wood++; this.say(m, line + '... ' + (wood === 'post' ? 'HITS THE POST!' : 'CRASHES OFF THE BAR!'), 'c'); this.rate(att, carrier, 0.05); }
-        else { this.st[att.side].ot++; this.say(m, line + '... CLEARED OFF THE LINE BY ' + this.short(liner) + '!', 'c'); this.rate(def, liner, 0.6); }
+        else { this.st[att.side].ot++; this.bump(carrier, 'so'); this.say(m, line + '... CLEARED OFF THE LINE BY ' + this.short(liner) + '!', 'c'); this.rate(def, liner, 0.6); }
         out = { kind: 'shot', from: from, to: { x: goalX, y: gy }, team: att.side, res: wood || 'cleared', liner: liner };
         // the rebound: sometimes it drops for an attacker, usually the defence scrambles it away
         if (Math.random() < 0.3) {
@@ -442,7 +444,7 @@ LiveMatch.prototype = {
       var saved = Math.random() < pSave, over = !saved && (type === 'long' || type === 'volley' || type === 'overhead' || type === 'freekick' || type === 'header') && Math.random() < 0.5;
       this.say(m, (type === 'penalty' ? 'PENALTY BY ' + who : type === 'header' ? 'HEADER FROM ' + who : type === 'volley' ? who + ' VOLLEYS' : type === 'overhead' ? 'OVERHEAD KICK FROM ' + who : type === 'long' ? who + ' TRIES FROM DISTANCE' : type === 'freekick' ? who + ' FREE KICK' : 'SHOT BY ' + who) +
         '... ' + (saved ? 'SAVED!' : over ? 'OVER!' : 'WIDE!'));
-      if (saved) { this.st[att.side].ot++; this.st[def.side].saves++; this.rate(def, keeper, type === 'penalty' ? 1.2 : 0.35); }
+      if (saved) { this.st[att.side].ot++; this.bump(carrier, 'so'); this.st[def.side].saves++; this.rate(def, keeper, type === 'penalty' ? 1.2 : 0.35); }
       else this.rate(att, carrier, type === 'penalty' ? -0.8 : -0.2);
       def.on.forEach(function (id, i) { if (def.slots[i] === 'D') self.rate(def, id, 0.1); });
       out = { kind: 'shot', from: from, to: { x: goalX, y: saved ? gy : (Math.random() < 0.5 ? 26 : 38) }, team: att.side, res: saved ? 'saved' : 'wide', over: over };
@@ -644,7 +646,7 @@ LiveMatch.prototype = {
         if (!best || mr[id] > best.r) best = { id: id, r: mr[id] };
       });
     });
-    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev, live: true, fit: fit, mr: mr, mom: best, stats: this.stats(),
+    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev, live: true, fit: fit, mr: mr, mom: best, stats: this.stats(), ps: this.ps,
       hx: Object.keys(h.played).map(Number), ax: Object.keys(a.played).map(Number), xg: [1, 1] };
   },
   runToEnd: function () {
