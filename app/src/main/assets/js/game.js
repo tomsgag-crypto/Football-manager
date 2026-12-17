@@ -772,13 +772,41 @@ var G = (function () {
   }
   function onDuty(p) { return p.ci === S.season * 100 + S.week; }
 
+  // other games this week in your league and the cups you are in: worked out early so the match-day ticker can show them live
+  function preRes(key, h, a) {
+    var r = S.pre && S.pre.sw === S.season * 100 + S.week && S.pre.r[key];
+    return r || simulate(h, a);
+  }
+  function livePreview() {
+    var sw = S.season * 100 + S.week;
+    if (!S.pre || S.pre.sw !== sw) S.pre = { sw: sw, r: {} };
+    var groups = [], me = S.user;
+    function games(list, kf) {
+      var out = [];
+      list.forEach(function (f) {
+        if (f.hg !== null || f.h === me || f.a === me) return;
+        var key = kf(f); if (!S.pre.r[key]) S.pre.r[key] = simulate(f.h, f.a);
+        out.push({ h: f.h, a: f.a, g: S.pre.r[key].ev.filter(function (e) { return e.type === 'goal'; }).map(function (e) { return [e.m, e.side]; }) });
+      });
+      return out;
+    }
+    var lg = S.leagues[userClub().league], r = roundForWeek(lg, S.week);
+    if (r >= 0) { var gl = games(lg.rounds[r], function (f) { return 'L' + f.h + '-' + f.a; }); if (gl.length) groups.push({ name: lg.name, games: gl }); }
+    Object.keys(S.cups).forEach(function (k) {
+      var cup = S.cups[k], rd = cup.rounds[cup.rounds.length - 1];
+      if (!rd || rd.week !== S.week || cup.winner != null || !cup.entrants || cup.entrants.indexOf(me) < 0) return;
+      var gc = games(rd.ties, function (f) { return k + f.h + '-' + f.a; }); if (gc.length) groups.push({ name: CUPS[k].name, games: gc });
+    });
+    return groups;
+  }
+
   function playWeek() {
     var results = [], cupResults = [];
     Object.keys(S.leagues).forEach(function (id) {
       var lg = S.leagues[id], r = roundForWeek(lg, S.week);
       if (r < 0) return;
       lg.rounds[r].forEach(function (f) {
-        if (f.hg === null) applyLeague(f, simulate(f.h, f.a));
+        if (f.hg === null) applyLeague(f, preRes('L' + f.h + '-' + f.a, f.h, f.a));
         if (id === userClub().league) results.push({ f: f });
       });
     });
@@ -787,7 +815,7 @@ var G = (function () {
       if (!r || r.week !== S.week || cup.winner != null) return;
       r.ties.forEach(function (t) {
         if (t.hg === null) {
-          var res = simulate(t.h, t.a);
+          var res = preRes(k + t.h + '-' + t.a, t.h, t.a);
           if (cup.po) { playoffResult(k, t, res); applyMatch(t, res); }
           else if (cup.euro2) { euroResult(k, t, res); applyMatch(t, res); }
           else { finishTie(t, res); applyMatch(t, res); cupPrize(k, t); }
@@ -796,16 +824,6 @@ var G = (function () {
       });
       if (cup.po) advancePlayoffs(k); else if (cup.euro2) advanceEuro(k); else advanceCup(k);
     });
-    // ticker: every result from your league and from the cups you are in
-    var tk = { s: S.season, w: S.week, lg: results.map(function (x) { return [x.f.h, x.f.a, x.f.hg, x.f.ag]; }), cups: [] };
-    Object.keys(S.cups).forEach(function (k) {
-      var cup = S.cups[k], r = cup.rounds[cup.rounds.length - 1];
-      if (!cup.entrants || cup.entrants.indexOf(S.user) < 0) return;
-      var ties = [];
-      cup.rounds.forEach(function (rd) { if (rd.week === S.week) rd.ties.forEach(function (t) { if (t.hg != null) ties.push([t.h, t.a, t.hg, t.ag, t.pen ? 1 : 0]); }); });
-      if (ties.length) tk.cups.push({ name: CUPS[k].name, ties: ties });
-    });
-    S.ticker = tk;
     if (S.week === WEEKS) startPlayoffs();
     // Weekly money, recovery, building work
     S.clubs.forEach(function (c) {
@@ -836,6 +854,7 @@ var G = (function () {
     boardWeekly();
     if (S.user != null) academyWeekly();
     if (INTL_WEEKS.indexOf(S.week) >= 0) internationals();
+    S.pre = null;
     S.week++;
     return { league: results, cups: cupResults };
   }
@@ -1912,7 +1931,7 @@ var G = (function () {
     lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
     posOf: function (p) { return p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p]; }, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
-    userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
+    userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, livePreview: livePreview, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
     askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,

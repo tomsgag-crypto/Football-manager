@@ -58,25 +58,7 @@ var UI = (function () {
     try { if (window.Android && Android.landscape) Android.landscape(false); } catch (e) {}
     SCREENS[top.name](top.arg);
     window.scrollTo(0, 0);
-    drawTicker(top.name);
   }
-  // scrolling latest scores along the bottom: your league plus the cups you are in
-  function drawTicker(name) {
-    var t = document.getElementById('ticker');
-    if (!t) { t = document.createElement('div'); t.id = 'ticker'; document.body.appendChild(t); }
-    var tk = G.S && G.S.ticker, hide = { title: 1, load: 1, newgame: 1, pickLeague: 1, pickClub: 1, confirmClub: 1, match: 1 };
-    if (!tk || G.S.user == null || hide[name]) { t.style.display = 'none'; document.body.classList.remove('hasTicker'); return; }
-    function line(x) { return club(x[0]).name + ' ' + x[2] + '-' + x[3] + ' ' + club(x[1]).name + (x[4] ? ' (PENS)' : ''); }
-    var parts = [];
-    if (tk.lg.length) parts.push('<b>' + G.userLeague().name + ' · WEEK ' + tk.w + '</b> ' + tk.lg.map(function (x) { return esc(line(x)); }).join(' &nbsp;•&nbsp; '));
-    tk.cups.forEach(function (c) { parts.push('<b>' + esc(c.name) + '</b> ' + c.ties.map(function (x) { return esc(line(x)); }).join(' &nbsp;•&nbsp; ')); });
-    if (!parts.length) { t.style.display = 'none'; document.body.classList.remove('hasTicker'); return; }
-    var txt = parts.join(' &nbsp;&nbsp;&nbsp;★&nbsp;&nbsp;&nbsp; ');
-    var secs = Math.max(20, Math.round(txt.replace(/<[^>]*>/g, '').length / 9));
-    t.innerHTML = '<div class="tkin" style="animation-duration:' + secs + 's"><span>' + txt + '</span><span>&nbsp;&nbsp;&nbsp;★&nbsp;&nbsp;&nbsp;' + txt + '</span></div>';
-    t.style.display = 'block'; document.body.classList.add('hasTicker');
-  }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function add() { [].slice.call(arguments).forEach(function (k) { if (k) el.appendChild(k); }); }
   function stars(str) { var n = clamp5(Math.round((str - 38) / 10)); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
   function clamp5(n) { return Math.max(1, Math.min(5, n)); }
@@ -666,6 +648,28 @@ var UI = (function () {
     var hs = h('span', { 'class': 'big' }, '0'), as = h('span', { 'class': 'big' }, '0'), clock = h('span', { 'class': 'y' }, "1'");
     var cv = h('canvas'), wrap = h('div', { 'class': 'pitchwrap' }, cv), panel = h('div', { 'class': 'panel', style: 'display:none' });
     var comm = h('div', { 'class': 'comm' });
+    // live scores from the rest of your league / cups, ticking over as the clock runs
+    var tkItems = [], groups = G.livePreview(), tkEl = null;
+    if (groups.length) {
+      var mk = function () {
+        var sp = h('span');
+        groups.forEach(function (gr) {
+          sp.appendChild(h('b', null, gr.name + '  '));
+          gr.games.forEach(function (x) { var sc = h('span', { 'class': 'ts' }, '0-0'); tkItems.push({ sc: sc, x: x }); sp.appendChild(h('span', null, club(x.h).name + ' ')); sp.appendChild(sc); sp.appendChild(h('span', null, ' ' + club(x.a).name + '  •  ')); });
+          sp.appendChild(h('span', null, '  ★  '));
+        });
+        return sp;
+      };
+      var n = groups.reduce(function (t, gr) { return t + gr.games.length; }, 0);
+      tkEl = h('div', { 'class': 'mticker' }, h('div', { 'class': 'tkin', style: 'animation-duration:' + Math.max(25, n * 6) + 's' }, mk(), mk()));
+    }
+    function updTicker() {
+      var mn = finished ? 999 : m.minute();
+      tkItems.forEach(function (it) {
+        var a = 0, b = 0; it.x.g.forEach(function (e) { if (e[0] <= mn) { if (e[1] === 'h') a++; else b++; } });
+        var t = a + '-' + b; if (it.sc.textContent !== t) { it.sc.textContent = t; if (mn < 999) { it.sc.classList.add('goal'); setTimeout(function () { it.sc.classList.remove('goal'); }, 4000); } }
+      });
+    }
     var speedBtn = btn('X1', function () { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; speedBtn.textContent = 'X' + speed; }, 'alt');
     var subsBtn = btn('SUBS (3)', function () { openPanel(null, ''); });
     var skipBtn = btn('SKIP', function () { cs = null; m.runToEnd(); draw(performance.now()); finish(); }, 'alt');
@@ -678,6 +682,7 @@ var UI = (function () {
     add(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (H.user ? 'y' : 'w') }, H.club.name, ' ', swatch(KIT[0])), h('div', null, hs, ' - ', as), h('div', { 'class': A.user ? 'y' : 'w' }, swatch(KIT[1]), ' ', A.club.name)),
       h('div', { 'class': 'center small' }, fx.name ? h('span', { 'class': 'c' }, fx.name + (fx.round ? ' ' + fx.round : '') + ' · ') : null, clock, h('span', { 'class': 'hint' }, ' · TAP ONE OF YOUR PLAYERS TO SUB HIM')),
       h('div', { 'class': 'mbody' }, wrap, h('div', { 'class': 'mside' }, statsBox, comm, ctrls), panel));
+    if (tkEl) add(tkEl);
 
     // ---- drawing ----
     var ctx = cv.getContext('2d'), W = 0, Hh = 0, u = 1, ox = 0, oy = 0, portrait = true, dpr = window.devicePixelRatio || 1;
@@ -884,6 +889,7 @@ var UI = (function () {
     }
     function refresh() {
       hs.textContent = m.score[0]; as.textContent = m.score[1]; clock.textContent = m.minute() + "'";
+      updTicker();
       subsBtn.textContent = 'SUBS (' + ut.subsLeft + ')';
       drawStats(statsBox, m.stats(), KIT);
       statsBox.appendChild(h('div', { 'class': 'small c center' }, 'TAP FOR FULL STATS ►'));
