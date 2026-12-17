@@ -227,3 +227,10 @@ table.squad tr.grp td { padding-top: 10px; border-bottom: 1px solid var(--dim, #
 .comm > div.pbp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comm .pbp { color: #c9c3ef; } .comm .old.pbp { color: #9d96d4; } .comm .old:not(.pbp) { filter: brightness(.85); }
 .comm .yel { color: #ffee33; } .comm .red { color: #ff5555; }
+
+/* scores ticker */
+#ticker { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #000; border-top: 2px solid var(--cyan); overflow: hidden; white-space: nowrap; padding: 5px 0 calc(5px + env(safe-area-inset-bottom)); font-size: 0.8em; pointer-events: none; display: none; }
+#ticker b { color: var(--yellow); } #ticker { color: var(--white); }
+#ticker .tkin { display: inline-block; animation: tkscroll linear infinite; }
+@keyframes tkscroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+body.hasTicker { padding-bottom: 34px; }

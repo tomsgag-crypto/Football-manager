@@ -796,6 +796,16 @@ var G = (function () {
       });
       if (cup.po) advancePlayoffs(k); else if (cup.euro2) advanceEuro(k); else advanceCup(k);
     });
+    // ticker: every result from your league and from the cups you are in
+    var tk = { s: S.season, w: S.week, lg: results.map(function (x) { return [x.f.h, x.f.a, x.f.hg, x.f.ag]; }), cups: [] };
+    Object.keys(S.cups).forEach(function (k) {
+      var cup = S.cups[k], r = cup.rounds[cup.rounds.length - 1];
+      if (!cup.entrants || cup.entrants.indexOf(S.user) < 0) return;
+      var ties = [];
+      cup.rounds.forEach(function (rd) { if (rd.week === S.week) rd.ties.forEach(function (t) { if (t.hg != null) ties.push([t.h, t.a, t.hg, t.ag, t.pen ? 1 : 0]); }); });
+      if (ties.length) tk.cups.push({ name: CUPS[k].name, ties: ties });
+    });
+    S.ticker = tk;
     if (S.week === WEEKS) startPlayoffs();
     // Weekly money, recovery, building work
     S.clubs.forEach(function (c) {

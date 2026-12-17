@@ -58,7 +58,25 @@ var UI = (function () {
     try { if (window.Android && Android.landscape) Android.landscape(false); } catch (e) {}
     SCREENS[top.name](top.arg);
     window.scrollTo(0, 0);
+    drawTicker(top.name);
   }
+  // scrolling latest scores along the bottom: your league plus the cups you are in
+  function drawTicker(name) {
+    var t = document.getElementById('ticker');
+    if (!t) { t = document.createElement('div'); t.id = 'ticker'; document.body.appendChild(t); }
+    var tk = G.S && G.S.ticker, hide = { title: 1, load: 1, newgame: 1, pickLeague: 1, pickClub: 1, confirmClub: 1, match: 1 };
+    if (!tk || G.S.user == null || hide[name]) { t.style.display = 'none'; document.body.classList.remove('hasTicker'); return; }
+    function line(x) { return club(x[0]).name + ' ' + x[2] + '-' + x[3] + ' ' + club(x[1]).name + (x[4] ? ' (PENS)' : ''); }
+    var parts = [];
+    if (tk.lg.length) parts.push('<b>' + G.userLeague().name + ' · WEEK ' + tk.w + '</b> ' + tk.lg.map(function (x) { return esc(line(x)); }).join(' &nbsp;•&nbsp; '));
+    tk.cups.forEach(function (c) { parts.push('<b>' + esc(c.name) + '</b> ' + c.ties.map(function (x) { return esc(line(x)); }).join(' &nbsp;•&nbsp; ')); });
+    if (!parts.length) { t.style.display = 'none'; document.body.classList.remove('hasTicker'); return; }
+    var txt = parts.join(' &nbsp;&nbsp;&nbsp;★&nbsp;&nbsp;&nbsp; ');
+    var secs = Math.max(20, Math.round(txt.replace(/<[^>]*>/g, '').length / 9));
+    t.innerHTML = '<div class="tkin" style="animation-duration:' + secs + 's"><span>' + txt + '</span><span>&nbsp;&nbsp;&nbsp;★&nbsp;&nbsp;&nbsp;' + txt + '</span></div>';
+    t.style.display = 'block'; document.body.classList.add('hasTicker');
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function add() { [].slice.call(arguments).forEach(function (k) { if (k) el.appendChild(k); }); }
   function stars(str) { var n = clamp5(Math.round((str - 38) / 10)); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
   function clamp5(n) { return Math.max(1, Math.min(5, n)); }
