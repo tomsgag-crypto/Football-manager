@@ -1401,7 +1401,7 @@ var UI = (function () {
     add(h('div', { 'class': 'chips wrap' }, ['ALL', 'GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'AM', 'LM', 'RM', 'LW', 'RW', 'ST'].map(function (x) { return btn(x, function () { f.pos = x; replace('transfers', tab); }, f.pos === x ? 'on' : 'alt'); })),
       h('div', { 'class': 'filters' },
         (freeTab ? null : pick('MAX PRICE', 'price', [['budget', 'MY BUDGET (' + money(me.budget) + ')'], ['any', 'ANY PRICE'], [100e3, '£100K'], [250e3, '£250K'], [500e3, '£500K'], [750e3, '£750K']]
-          .concat((function () { var o = [], top = Math.ceil(G.maxFee() / 1e6); for (var v = 1; v <= top; v++) o.push([v * 1e6, '£' + v + 'M']); return o; })()))),
+          .concat((function () { var o = [], top = Math.ceil(G.maxFee() / 1e6); for (var v = 1; v <= top; v += (v < 10 ? 1 : v < 40 ? 5 : 10)) o.push([v * 1e6, '£' + v + 'M']); return o; })()))),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'OVERALL FROM - TO'), h('div', { 'class': 'pair' },
           pick('', 'minR', [[0, 'ANY']].concat(range(40, 95, 5)), true), pick('', 'maxR', [[0, 'ANY']].concat(range(45, 99, 5)), true))),
         h('div', { 'class': 'flt' }, h('span', { 'class': 'small c' }, 'AGE FROM - TO'), h('div', { 'class': 'pair' },

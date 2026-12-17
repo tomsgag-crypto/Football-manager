@@ -15,12 +15,19 @@ var G = (function () {
   // ---------- money ----------
   // A player's value: about £1m at rating 60, rising ~18% per rating point; young players are worth more
   // The biggest fee in the game: £150M in 2026, rising 2% a year
-  function maxFee() { return 150e6 * Math.pow(1.02, ((S && S.season) || 2026) - 2026); }
+  // Real-market scale (2026): British record about £125m, the top Transfermarkt values about £190m+
+  function maxFee() { return 250e6 * Math.pow(1.02, ((S && S.season) || 2026) - 2026); }
+  var VAL = [[35, 3e4], [40, 6e4], [45, 15e4], [50, 3e5], [55, 1e6], [60, 2.5e6], [65, 6e6], [70, 15e6], [75, 30e6], [80, 55e6], [85, 95e6], [90, 145e6], [95, 205e6]];
+  function baseValue(r) {
+    if (r <= VAL[0][0]) return VAL[0][1];
+    for (var i = 1; i < VAL.length; i++) if (r <= VAL[i][0]) { var a = VAL[i - 1], b = VAL[i]; return a[1] * Math.pow(b[1] / a[1], (r - a[0]) / (b[0] - a[0])); }
+    return VAL[VAL.length - 1][1];
+  }
   function value(p) {
-    var v = 1e6 * Math.pow(1.15, p.r - 60);
-    var ageF = p.a <= 21 ? 1.4 : p.a <= 24 ? 1.2 : p.a <= 28 ? 1 : p.a <= 31 ? 0.7 : 0.4;
+    var v = baseValue(p.r);
+    var ageF = p.a <= 21 ? 1.35 : p.a <= 24 ? 1.15 : p.a <= 28 ? 1 : p.a <= 30 ? 0.75 : p.a <= 32 ? 0.5 : 0.3;
     v *= ageF * (p.pot > p.r + 5 && p.a < 24 ? 1.2 : 1);
-    return roundMoney(Math.min(v, maxFee() * 0.8));
+    return roundMoney(Math.min(v, maxFee() * 0.85));
   }
   function roundMoney(v) {
     if (v >= 1e7) return Math.round(v / 1e6) * 1e6;
@@ -302,7 +309,7 @@ var G = (function () {
     club.fans = Math.round(club.stadium * 1.08); club.facil = 0; club.build = null;
     S.clubs.push(club);
     makeSquad(club, ld.nat);
-    club.budget = roundMoney(1e6 * Math.pow(1.178, str - 60) * 0.8 * rand(0.8, 1.2));
+    club.budget = roundMoney(2.5e6 * Math.pow(1.178, str - 60) * 0.8 * rand(0.8, 1.2));
     club.cash = roundMoney(club.budget * 1.5 + wageBill(club) * 10);
     return club;
   }
@@ -1217,7 +1224,7 @@ var G = (function () {
         var bits = c.split(':'), ex = S.clubs.filter(function (x) { return x.name === bits[0] && x.league === 'EUR'; })[0];
         if (ex) {
           ex.league = ld.id; delete ex.country;
-          ex.cash = Math.max(ex.cash || 0, roundMoney(wageBill(ex) * 12)); ex.budget = Math.max(ex.budget || 0, roundMoney(1e6 * Math.pow(1.178, ex.str - 60) * 0.8));
+          ex.cash = Math.max(ex.cash || 0, roundMoney(wageBill(ex) * 12)); ex.budget = Math.max(ex.budget || 0, roundMoney(2.5e6 * Math.pow(1.178, ex.str - 60) * 0.8));
           lg.clubs.push(ex.id);
         } else { var cl = makeClub(ld, bits[0], +bits[1]); assignRoles(cl); lg.clubs.push(cl.id); }
       });
@@ -1254,7 +1261,7 @@ var G = (function () {
   function windowOpen() { return WINDOWS.some(function (w) { return S.week >= w[0] && S.week <= w[1]; }); }
   function askingPrice(p, xiCache) {
     var c = S.clubs[p.c], xi = xiCache ? (xiCache[c.id] || (xiCache[c.id] = lineup(c))) : lineup(c);
-    return roundMoney(Math.min(maxFee(), value(p) * (xi.indexOf(p.id) >= 0 ? 1.35 : 1.05) * (p.ct <= S.season ? 0.6 : 1)));
+    return roundMoney(Math.min(maxFee(), value(p) * (xi.indexOf(p.id) >= 0 ? 1.2 : 1.0) * (p.ct <= S.season ? 0.6 : 1)));
   }
   function weakestStarter(c, pos) {
     var xi = lineup(c), slots = slotList(c.formation), worst = null;
@@ -1772,7 +1779,7 @@ var G = (function () {
       while (c.squad.length < 20) makePlayer(c, pick(['G', 'D', 'D', 'M', 'M', 'F']), c.str, nat, true);
       var top = c.squad.map(function (id) { return S.players[id].r; }).sort(function (a, b) { return b - a; }).slice(0, 14);
       c.str = Math.round(top.reduce(function (a, b) { return a + b; }, 0) / top.length);
-      var cap = 1e6 * Math.pow(1.178, c.str - 55) * (c.id === S.user ? 1.5 : 1);           // the most a club of this size would spend
+      var cap = 2.5e6 * Math.pow(1.178, c.str - 55) * (c.id === S.user ? 1.5 : 1);           // the most a club of this size would spend
       c.budget = roundMoney(c.cash <= 0 ? (c.id === S.user ? 0 : cap * 0.1) : Math.min(cap, Math.max(c.cash * 0.4, c.id === S.user ? 0 : cap * 0.15)));
     });
     if (!S.sacked && S.board.conf >= 70) summary.offers = jobOffers(true);
