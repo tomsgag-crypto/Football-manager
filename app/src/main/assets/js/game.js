@@ -593,7 +593,8 @@ var G = (function () {
   // ---------- results ----------
   function finishTie(f, res) {
     f.hg = res.hg; f.ag = res.ag;
-    if (res.hg === res.ag) {
+    if (res.hg === res.ag && res.pen) { f.pen = res.pen; f.pens = res.pens; }
+    else if (res.hg === res.ag) {
       var sh = strength(S.clubs[f.h]), sa = strength(S.clubs[f.a]);
       f.pen = Math.random() < clamp(0.5 + (sh - sa) / 60, 0.3, 0.7) ? 'h' : 'a';
       var a = irand(3, 5), b = Math.max(0, a - irand(1, 2));
@@ -663,6 +664,14 @@ var G = (function () {
     boardAfterMatch(fx.f);
   }
 
+  // does this game have to produce a winner (extra time, then penalties)? null if not; first = the first leg's score if this is a second leg
+  function needsWinner(fx) {
+    if (!fx || !fx.comp || !S.cups[fx.comp]) return null;
+    var cup = S.cups[fx.comp], r = cup.rounds[cup.rounds.length - 1];
+    if (cup.po) { if (r.legs === 2) return { first: fx.f.first }; return r.label === 'FINAL' ? { first: null } : null; }
+    if (cup.euro2) { if (r.lp || r.legs === 1) return null; if (r.legs === 2) return { first: fx.f.first }; return { first: null }; }
+    return { first: null };
+  }
   // ---------- this week's matches ----------
   function userFixtures() {
     var out = [], me = S.user, lf = fixtureThisWeek(me);
@@ -917,7 +926,8 @@ var G = (function () {
     if (r.legs === 2) {
       var first = t.first, aggH = res.hg + first.ag, aggA = res.ag + first.hg;    // home side of this leg was away in the first
       t.agg = [aggH, aggA];
-      if (aggH === aggA) {
+      if (aggH === aggA && res.pen) { t.pen = res.pen; t.pens = res.pens; }
+      else if (aggH === aggA) {
         var sh = strength(S.clubs[t.h]), sa = strength(S.clubs[t.a]);
         t.pen = Math.random() < clamp(0.5 + (sh - sa) / 60, 0.3, 0.7) ? 'h' : 'a';
         var a = irand(3, 5), b = Math.max(0, a - irand(1, 2));
@@ -1156,7 +1166,8 @@ var G = (function () {
       t.hg = res.hg; t.ag = res.ag;
       var aggH = res.hg + t.first.ag, aggA = res.ag + t.first.hg;
       t.agg = [aggH, aggA];
-      if (aggH === aggA) {
+      if (aggH === aggA && res.pen) { t.pen = res.pen; t.pens = res.pens; }
+      else if (aggH === aggA) {
         var sh = strength(S.clubs[t.h]), sa = strength(S.clubs[t.a]);
         t.pen = Math.random() < clamp(0.5 + (sh - sa) / 60, 0.3, 0.7) ? 'h' : 'a';
         var x = irand(3, 5), y = Math.max(0, x - irand(1, 2)); t.pens = t.pen === 'h' ? [x, y] : [y, x];
@@ -1931,7 +1942,7 @@ var G = (function () {
     lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
     posOf: function (p) { return p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p]; }, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
-    userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, livePreview: livePreview, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
+    userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, needsWinner: needsWinner, livePreview: livePreview, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
     askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,

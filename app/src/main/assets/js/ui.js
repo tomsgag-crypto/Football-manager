@@ -33,9 +33,9 @@ var UI = (function () {
     stack = [{ name: name, arg: arg }]; render();
     if (hist > 0) { var k = hist; hist = 0; ignore++; try { history.go(-k); } catch (e) { ignore--; } }
   }
-  function canBack() { var top = stack[stack.length - 1]; return stack.length > 1 && !(top && top.name === 'match'); }
+  function canBack() { var top = stack[stack.length - 1]; return stack.length > 1 && !(top && (top.name === 'match' || top.name === 'shootout')); }
   function back() {
-    if (stack[stack.length - 1].name === 'match') return true;      // no leaving mid-match
+    if (stack[stack.length - 1].name === 'match' || stack[stack.length - 1].name === 'shootout') return true;      // no leaving mid-match
     if (!canBack()) return false;
     stack.pop(); render();
     if (hist > 0) { hist--; ignore++; try { history.back(); } catch (e) { ignore--; } }
@@ -46,7 +46,7 @@ var UI = (function () {
     var n = parseInt((location.hash || '').replace('#p', ''), 10) || 0;
     if (n >= hist) { hist = n; return; }                 // moved forward: ignore
     hist = n;
-    if (stack[stack.length - 1].name === 'match') { push(); return; }   // stay in the match
+    if (stack[stack.length - 1].name === 'match' || stack[stack.length - 1].name === 'shootout') { push(); return; }   // stay in the match
     if (stack.length > 1) { stack.pop(); render(); }
   }
   function clearTimers() { timers.forEach(clearInterval); timers = []; if (stopAnim) { stopAnim(); stopAnim = null; } }
@@ -255,7 +255,7 @@ var UI = (function () {
           'THEY\'LL PLAY ' + MENT_NAME[ap.opp.plan.ment] + ', ' + PASS_NAME[ap.opp.plan.pass] + ', ' + PRESS_NAME[ap.opp.plan.press] + '. I\'D GO ' + MENT_NAME[ap.advice.ment] + ', ' + PASS_NAME[ap.advice.pass] + ', ' + PRESS_NAME[ap.advice.press] + '.' +
           (ap.rating > mine ? ' I\'VE ALSO GOT A STRONGER ' + ap.formation + ' XI (' + ap.rating + ' V ' + mine + ').' : '') + ' TAP TO SEE ►'));
         left.appendChild(h('div', { 'class': 'row-btns' }, btn('TEAM', function () { go('tactics'); }, 'alt'),
-          btn('PLAY MATCH ►', function () { go('match', { h: fx.f.h, a: fx.f.a, comp: fx.comp, name: fx.name, round: fx.round }); }, 'go')));
+          btn('PLAY MATCH ►', function () { go('match', { h: fx.f.h, a: fx.f.a, comp: fx.comp, name: fx.name, round: fx.round, need: G.needsWinner(fx) }); }, 'go')));
       } else {
         left.appendChild(h('div', { 'class': 'box' }, h('h2', null, G.userFixtures().length ? 'ALL DONE THIS WEEK' : 'NO MATCH THIS WEEK')));
         left.appendChild(btn('NEXT WEEK ►', function () { var r = G.playWeek(); autosave(); if (G.S.sacked) { reset('sacked'); return; } go('results', r); }, 'go'));
@@ -296,6 +296,7 @@ var UI = (function () {
       h('div', { 'class': 'box' }, h('div', { 'class': 'score' }, h('div', { 'class': 'right w' }, club(f.h).name), h('div', null, h('span', { 'class': 'big' }, f.hg + ' - ' + f.ag)), h('div', { 'class': 'w' }, club(f.a).name)),
         f.agg ? h('p', { 'class': 'center c' }, 'AGGREGATE ' + club(f.h).name + ' ' + f.agg[0] + '-' + f.agg[1] + ' ' + club(f.a).name + (f.pen ? '' : ' · ' + club(f.win).name + ' GO THROUGH')) : null,
         f.pen ? h('p', { 'class': 'center y' }, club(f.win).name + ' WIN ' + Math.max(f.pens[0], f.pens[1]) + '-' + Math.min(f.pens[0], f.pens[1]) + ' ON PENALTIES') : null,
+        a.res.et ? h('p', { 'class': 'center c small' }, 'AFTER EXTRA TIME') : null,
         a.res.crowd ? h('p', { 'class': 'center small' }, 'CROWD: ' + a.res.crowd.toLocaleString('en-GB')) : null),
       eventList(a.res.ev, club(f.h), club(f.a)),
       a.res.stats ? (function () { var b = h('div', { 'class': 'mstats box full' }); drawStats(b, a.res.stats, matchKits(club(f.h), club(f.a))); return b; })() : null,
@@ -312,6 +313,85 @@ var UI = (function () {
         if (G.S.sacked) { reset('sacked'); return; }
         replace('results', r);
       }, 'go'));
+  };
+
+  // ---------- penalty shoot-out: you pick the takers, then watch it kick by kick ----------
+  SCREENS.shootout = function (a) {
+    var res = a.res, me = G.S.user, u = res.h === me ? 0 : 1, ids = [res.h, res.a], keepers = a.keepers;
+    function sho(id) { return G.skill(plr(id), 'sh'); }
+    function sn(id) { var p = plr(id); return p.n.split(' ').slice(1).join(' ') || p.n; }
+    function byShoot(l) { return l.slice().sort(function (x, y) { return sho(y) - sho(x); }); }
+    var pool = a.pools[u].filter(plr), need = Math.min(5, pool.length), chosen = [], box = h('div');
+    add(h('div', { 'class': 'c center small' }, (a.name || '') + (a.round ? ' · ' + a.round : '')), h('h1', { 'class': 'y' }, 'PENALTY SHOOT-OUT'), box);
+    function pick() {
+      box.innerHTML = '';
+      box.appendChild(h('p', { 'class': 'center' }, 'PICK YOUR ' + need + ' TAKERS IN ORDER. TAP TO ADD, TAP AGAIN TO REMOVE. THE NUMBER IS SHOOTING SKILL.'));
+      var l = h('div', { 'class': 'list' });
+      byShoot(pool).forEach(function (id) {
+        var p = plr(id), k = chosen.indexOf(id);
+        l.appendChild(h('div', { 'class': 'item' + (k >= 0 ? ' me' : ''), onclick: function () { if (k >= 0) chosen.splice(k, 1); else if (chosen.length < need) chosen.push(id); pick(); } },
+          h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n), h('span', { 'class': 'dim' }, 'SHO '), h('span', { 'class': 'num ' + mrCls(sho(id) / 10) }, String(sho(id))),
+          h('span', { 'class': 'y', style: 'width:1.6em;text-align:right' }, k >= 0 ? String(k + 1) : '')));
+      });
+      box.appendChild(h('div', { 'class': 'row-btns' }, btn('BEST ' + need, function () { chosen = byShoot(pool).slice(0, need); pick(); }, 'alt'), btn('START ►', start, 'go', chosen.length !== need)));
+      box.appendChild(l);
+    }
+    function start() {
+      var orders = []; orders[u] = chosen.concat(byShoot(pool).filter(function (id) { return chosen.indexOf(id) < 0; }));
+      orders[1 - u] = byShoot(a.pools[1 - u].filter(plr));
+      var first = Math.random() < 0.5 ? 0 : 1, sc = [0, 0], taken = [0, 0], kicks = [], winner = null;
+      function prob(t, kid) { var kp = plr(keepers[1 - t]); return Math.max(0.5, Math.min(0.92, 0.75 + (sho(kid) - 70) / 220 - (kp ? G.skill(kp, 'gk') - 70 : 0) / 420)); }
+      function decided() {
+        if (taken[0] <= 5 && taken[1] <= 5) return sc[0] > sc[1] + (5 - taken[1]) || sc[1] > sc[0] + (5 - taken[0]);
+        return taken[0] === taken[1] && sc[0] !== sc[1];
+      }
+      for (var rnd = 0; rnd < 40 && winner == null; rnd++) {
+        [first, 1 - first].forEach(function (t) {
+          if (winner != null) return;
+          var kid = orders[t][taken[t] % orders[t].length], goal = Math.random() < prob(t, kid);
+          kicks.push({ t: t, r: taken[t], id: kid, goal: goal, how: goal ? 'goal' : Math.random() < 0.65 ? 'save' : 'miss', k: keepers[1 - t] });
+          taken[t]++; if (goal) sc[t]++;
+          if (decided()) winner = sc[0] > sc[1] ? 0 : 1;
+        });
+      }
+      if (winner == null) winner = sc[0] >= sc[1] ? 0 : 1;
+      run(kicks, sc, winner, first);
+    }
+    function run(kicks, fin, winner, first) {
+      box.innerHTML = '';
+      var s = [0, 0], s0 = h('span', { 'class': 'big' }, '0'), s1 = h('span', { 'class': 'big' }, '0'), msg = h('div', { 'class': 'center y', style: 'min-height:2.4em' }, club(ids[first]).name + ' WIN THE TOSS AND GO FIRST'), rows = {}, tbl = h('div', { 'class': 'list small' }), ctl = h('div', { 'class': 'row-btns' });
+      box.appendChild(h('div', { 'class': 'score' }, h('div', { 'class': 'right ' + (u === 0 ? 'y' : 'w') }, club(ids[0]).name), h('div', null, s0, ' - ', s1), h('div', { 'class': u === 1 ? 'y' : 'w' }, club(ids[1]).name)));
+      box.appendChild(msg); box.appendChild(tbl); box.appendChild(ctl);
+      function cell(k) {
+        if (!rows[k.r]) { rows[k.r] = [h('span', { 'class': 'grow right' }), h('span', { 'class': 'grow' })]; tbl.appendChild(h('div', { 'class': 'item' }, rows[k.r][0], h('span', { 'class': 'dim', style: 'width:1.6em;text-align:center' }, String(k.r + 1)), rows[k.r][1])); }
+        return rows[k.r][k.t];
+      }
+      function show(k, done) {
+        var c = cell(k), nm = sn(k.id);
+        if (!done) { c.className = (c.className.split(' ')[0] === 'grow' ? 'grow' : 'grow') + (k.t === 0 ? ' right' : '') + ' y'; c.textContent = nm + ' ...'; msg.className = 'center y'; msg.textContent = nm.toUpperCase() + ' STEPS UP...'; sound('kick'); return; }
+        c.className = 'grow' + (k.t === 0 ? ' right' : '') + (k.goal ? ' g' : ' r');
+        c.textContent = nm + (k.goal ? ' ✓' : ' ✗');
+        if (k.goal) { s[k.t]++; sound('goal'); } else sound('whistle');
+        s0.textContent = s[0]; s1.textContent = s[1];
+        msg.className = 'center ' + (k.goal ? 'g' : 'r');
+        msg.textContent = k.goal ? 'GOAL! ' + nm.toUpperCase() + ' SCORES' : k.how === 'save' ? 'SAVED BY ' + sn(k.k).toUpperCase() + '!' : nm.toUpperCase() + ' MISSES!';
+      }
+      function finishUp() {
+        msg.className = 'center y'; msg.textContent = club(ids[winner]).name + ' WIN ' + Math.max(fin[0], fin[1]) + '-' + Math.min(fin[0], fin[1]) + ' ON PENALTIES';
+        ctl.innerHTML = '';
+        ctl.appendChild(btn('CONTINUE ►', function () { res.pen = winner === 0 ? 'h' : 'a'; res.pens = [fin[0], fin[1]]; replace('afterMatch', { res: res }); }, 'go'));
+      }
+      var skipB = btn('SKIP', function () { clearTimers(); while (i < kicks.length) { show(kicks[i], false); show(kicks[i], true); i++; } finishUp(); }, 'alt');
+      ctl.appendChild(skipB);
+      var i = 0;
+      function next() {
+        if (i >= kicks.length) { finishUp(); return; }
+        var k = kicks[i]; show(k, false);
+        timers.push(setTimeout(function () { show(k, true); i++; timers.push(setTimeout(next, 1100)); }, 1100));
+      }
+      timers.push(setTimeout(next, 1500));
+    }
+    pick();
   };
 
   SCREENS.results = function (r) {
@@ -644,7 +724,8 @@ var UI = (function () {
 
   SCREENS.match = function (fx) {
     var m = new LiveMatch(fx.h, fx.a, G.S.user), H = m.teams[0], A = m.teams[1];
-    var ut = H.user ? H : A, speed = 1, paused = false, holdUntil = 0, banner = null, finished = false;
+    m.need = fx.need || null;
+    var htTitle = 'HALF TIME', ut = H.user ? H : A, speed = 1, paused = false, holdUntil = 0, banner = null, finished = false;
     var hs = h('span', { 'class': 'big' }, '0'), as = h('span', { 'class': 'big' }, '0'), clock = h('span', { 'class': 'y' }, "1'");
     var cv = h('canvas'), wrap = h('div', { 'class': 'pitchwrap' }, cv), panel = h('div', { 'class': 'panel', style: 'display:none' });
     var comm = h('div', { 'class': 'comm' });
@@ -664,7 +745,7 @@ var UI = (function () {
       tkEl = h('div', { 'class': 'mticker' }, h('div', { 'class': 'tkin', style: 'animation-duration:' + Math.max(25, n * 6) + 's' }, mk(), mk()));
     }
     function updTicker() {
-      var mn = finished ? 999 : m.minute();
+      var mn = finished ? 999 : parseInt(m.minute(), 10);
       tkItems.forEach(function (it) {
         var a = 0, b = 0; it.x.g.forEach(function (e) { if (e[0] <= mn) { if (e[1] === 'h') a++; else b++; } });
         var t = a + '-' + b; if (it.sc.textContent !== t) { it.sc.textContent = t; if (mn < 999) { it.sc.classList.add('goal'); setTimeout(function () { it.sc.classList.remove('goal'); }, 4000); } }
@@ -924,7 +1005,13 @@ var UI = (function () {
       if (m.action === m.htAt) {
         banner = { text: 'HALF TIME', col: '#77ffee', until: t + 1200 }; holdUntil = t + 1200;
         dp = {}; lines = []; flight = null;          // the teams line up again at the other ends
-        halfTime = true; setTimeout(function () { if (!finished && !m.done) openPanel(null); }, 900);
+        halfTime = true; htTitle = 'HALF TIME'; setTimeout(function () { if (!finished && !m.done) openPanel(null); }, 900);
+      }
+      if (m.et && (m.action === m.et.start || m.action === m.et.start + 27)) {
+        var etStart = m.action === m.et.start;
+        banner = { text: etStart ? 'EXTRA TIME' : 'ET HALF TIME', col: '#77ffee', until: t + 1400 }; holdUntil = t + 1400;
+        dp = {}; lines = []; flight = null;
+        halfTime = true; htTitle = etStart ? 'FULL TIME · EXTRA TIME' : 'EXTRA TIME · HALF TIME'; setTimeout(function () { if (!finished && !m.done) openPanel(null); }, 900);
       }
       if ((m.action === 81 && m.add1) || (m.htAt != null && m.action === m.htAt + 81 && m.add2)) { var ad = m.action === 81 ? m.add1 : m.add2; banner = { text: '+' + ad, sub: 'MINUTES ADDED', col: '#77dd77', until: t + 1200 }; holdUntil = t + 1200; }
       if (!cs) refresh();
@@ -1005,10 +1092,14 @@ var UI = (function () {
     }
     function finish() {
       if (finished) return; finished = true; refresh();
-      banner = { text: 'FULL TIME', col: '#77ffee', until: performance.now() + 1e9 };
+      banner = { text: m.pens ? 'PENALTIES!' : 'FULL TIME', col: '#77ffee', until: performance.now() + 1e9 };
       panel.style.display = 'none';
       ctrls.innerHTML = '';
-      ctrls.appendChild(btn('CONTINUE ►', function () { replace('afterMatch', { res: m.result() }); }, 'go'));
+      ctrls.appendChild(btn(m.pens ? 'TO THE SHOOT-OUT ►' : 'CONTINUE ►', function () {
+        var res = m.result();
+        if (m.pens) replace('shootout', { res: res, name: fx.name, round: fx.round, pools: m.teams.map(function (t) { return t.on.slice(); }), keepers: m.teams.map(function (t) { return m.keeper(t); }) });
+        else replace('afterMatch', { res: res });
+      }, 'go'));
       sound('whistle');
     }
 
@@ -1046,7 +1137,7 @@ var UI = (function () {
       panel.innerHTML = '';
       var canSub = ut.subsLeft > 0 && selOut != null && selIn != null;
       if (halfTime) {
-        panel.appendChild(h('div', { 'class': 'bar' }, h('h2', { 'class': 'c' }, 'HALF TIME'), h('span', { 'class': 'y' }, H.club.name + ' ' + m.score[0] + '-' + m.score[1] + ' ' + A.club.name)));
+        panel.appendChild(h('div', { 'class': 'bar' }, h('h2', { 'class': 'c' }, htTitle), h('span', { 'class': 'y' }, H.club.name + ' ' + m.score[0] + '-' + m.score[1] + ' ' + A.club.name)));
         var hs = h('div', { 'class': 'mstats full' }); drawStats(hs, m.stats(), KIT); panel.appendChild(hs);
         var evs = m.ev.filter(function (e) { return e.type !== 'pen'; });
         if (evs.length) panel.appendChild(eventList(evs, H.club, A.club));

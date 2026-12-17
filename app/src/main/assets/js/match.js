@@ -21,11 +21,13 @@ var PBP = {
 var PASSING = { short: 'POSSESSION', mixed: 'MIXED', long: 'LONG BALL', counter: 'COUNTER' };
 var PRESSING = { low: 'LOW BLOCK', mid: 'MID BLOCK', high: 'HIGH PRESS' };
 
+var ETA = 27;                    // actions in each 15-minute half of extra time
 function LiveMatch(hId, aId, userId) {
   var S = G.S, self = this;
   this.total = 160;
   this.action = 0;
   this.done = false;
+  this.need = null; this.et = null; this.pens = false;       // cup ties: extra time, then penalties
   this.score = [0, 0];
   this.ev = [];
   this.log = [];
@@ -57,12 +59,21 @@ LiveMatch.prototype = {
   // The clock: 80 actions a half, plus stoppage time ("45+2", "90+4") added at the end of each half
   minute: function () {
     var a = this.action, PER = 160 / 90;
+    if (this.et && a >= this.et.start) return Math.min(120, 91 + Math.floor((a - this.et.start) / (ETA / 15)));
     if (a < 80) return Math.floor(a / PER) + 1;
     if (this.htAt == null || a < this.htAt) return '45+' + (Math.floor((a - 80) / PER) + 1);
     var b = a - this.htAt;
     if (b < 80) return Math.min(90, 45 + Math.floor(b / PER) + 1);
     return '90+' + (Math.floor((b - 80) / PER) + 1);
   },
+  // is the tie still level (counting the first leg, if there was one)?
+  level: function () {
+    var n = this.need; if (!n) return false;
+    var a = this.score[0], b = this.score[1];
+    if (n.first) { a += n.first.ag; b += n.first.hg; }
+    return a === b;
+  },
+  kickOff: function (team) { this.ball = { team: team, carrier: this.centrePlayer(this.teams[team]), x: 50, y: 32 }; this.setPiece = null; this.lastAct = null; this.place(); },
   // how much time the fourth official adds: more for goals, subs, cards and injuries in that half
   addTime: function (half) {
     var self = this, from = half === 1 ? 0 : 46;
@@ -355,7 +366,21 @@ LiveMatch.prototype = {
       this.say('90', 'THE FOURTH OFFICIAL SHOWS ' + this.add2 + ' MINUTES OF ADDED TIME', 'c');
     }
     this.teams.forEach(function (t) { if (!t.user) this.aiSubs(t); }, this);
-    if (this.add2 != null && this.action >= this.total) { this.done = true; this.finishRatings(); this.say('90+' + this.add2, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c'); }
+    if (this.et && this.action === this.et.start + ETA) {
+      this.half = 2; this.say(105, 'END OF THE FIRST HALF OF EXTRA TIME ' + this.score[0] + '-' + this.score[1], 'c'); this.kickOff(1);
+    }
+    var over = this.add2 != null && this.action >= this.total;
+    if (over && this.need && !this.et && this.level()) {
+      // level after 90 minutes: extra time (30 minutes, a fourth substitute each)
+      this.say('90+' + this.add2, 'FULL TIME ' + this.score[0] + '-' + this.score[1] + ' · EXTRA TIME!', 'c');
+      this.et = { start: this.action }; this.total = this.action + 2 * ETA; this.half = 1;
+      this.teams.forEach(function (t) { t.subsLeft++; });
+      this.kickOff(0);
+    } else if (over) {
+      this.done = true; this.finishRatings();
+      if (this.et) { this.pens = this.level(); this.say(120, 'FULL TIME AFTER EXTRA TIME ' + this.score[0] + '-' + this.score[1] + (this.pens ? ' · PENALTIES!' : ''), 'c'); }
+      else this.say('90+' + this.add2, 'FULL TIME ' + this.score[0] + '-' + this.score[1], 'c');
+    }
     return out;
   },
   pickShooter: function (att, carrier, type) {
@@ -646,7 +671,7 @@ LiveMatch.prototype = {
         if (!best || mr[id] > best.r) best = { id: id, r: mr[id] };
       });
     });
-    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev, live: true, fit: fit, mr: mr, mom: best, stats: this.stats(), ps: this.ps,
+    return { h: h.club.id, a: a.club.id, hg: this.score[0], ag: this.score[1], ev: this.ev, live: true, et: !!this.et, fit: fit, mr: mr, mom: best, stats: this.stats(), ps: this.ps,
       hx: Object.keys(h.played).map(Number), ax: Object.keys(a.played).map(Number), xg: [1, 1] };
   },
   runToEnd: function () {
