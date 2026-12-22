@@ -124,13 +124,13 @@ input[type=text] { font: inherit; text-transform: uppercase; background: var(--d
 
 /* Tactics board: pitch drawn with CSS, attack goes up in portrait and right in landscape */
 .board { position: relative; background: repeating-linear-gradient(0deg, #4c9a3f 0 10%, #438a37 10% 20%); border: 3px solid #fff;
-  aspect-ratio: 64 / 100; width: 100%; max-width: 440px; margin: 0 auto; touch-action: none; }
+  aspect-ratio: 64 / 100; width: 100%; max-width: 440px; margin: 0 auto; touch-action: pan-y; }
 .board .bline { position: absolute; border: 2px solid rgba(255,255,255,.8); }
 .board .half { left: 0; right: 0; top: 50%; height: 0; border-width: 2px 0 0; }
 .board .box { left: 22%; right: 22%; bottom: 0; height: 15%; border-bottom: 0; }
 .tok { position: absolute; left: var(--across); top: calc(100% - var(--along)); transform: translate(-50%, -50%);
   display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 2px 4px; line-height: 1;
-  background: rgba(42, 31, 102, .88); border: 2px solid var(--text); color: var(--white); font-size: .78em; touch-action: none; }
+  background: rgba(42, 31, 102, .88); border: 2px solid var(--text); color: var(--white); font-size: .78em; touch-action: pan-y; }
 .tok b { font-weight: normal; color: var(--green); }
 .tok .ta i { font-style: normal; color: var(--text); font-size: .9em; }
 .tok .ta i.g { color: var(--green); } .tok .ta i.y { color: var(--yellow); } .tok .ta i.r { color: var(--red); }
@@ -210,7 +210,7 @@ table.ltable tr.po .pn { color: var(--yellow); }
 /* tactics board: small enough in portrait that the lists underneath are easy to reach; swipe on the grass to scroll */
 @media (orientation: portrait) { .board { width: min(100%, calc(72vh * 0.64)); max-width: 520px; } }
 .board { touch-action: pan-y; }
-.board .tok { touch-action: none; }
+.board .tok { touch-action: pan-y; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chips.wrap button { flex: 1 1 auto; }
 .form5 { display: inline-flex; gap: 6px; vertical-align: baseline; }

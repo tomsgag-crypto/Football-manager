@@ -647,6 +647,23 @@ LiveMatch.prototype = {
     this.assign(t, true); this.place();
     this.say(this.minute(), this.short(a) + ' AND ' + this.short(b) + ' SWAP POSITIONS', 'c');
   },
+  // Positions left empty after a red card (from the full formation)
+  gaps: function (t) {
+    var fs = G.slotList(t.formation).slice(), fr = G.roleList(t.formation).slice();
+    t.roles.forEach(function (r) { var k = fr.indexOf(r); if (k >= 0) { fr.splice(k, 1); fs.splice(k, 1); } });
+    return fr.map(function (r, k) { return { role: r, slot: fs[k] }; });
+  },
+  // Manager moves a player into an empty position (his old one is left empty instead)
+  movePos: function (t, id, role) {
+    var i = t.on.indexOf(id), g = this.gaps(t).filter(function (x) { return x.role === role; })[0];
+    if (i < 0 || !g) return false;
+    var slots = t.slots.slice(), roles = t.roles.slice();
+    slots[i] = g.slot; roles[i] = g.role;
+    t.shape = { formation: t.formation, slots: slots, roles: roles };
+    this.assign(t, true); this.place();
+    this.say(this.minute(), this.short(id) + ' MOVES TO ' + role, 'c');
+    return true;
+  },
   setTactics: function (t, ment, pass, press) {
     if (ment != null) t.ment = ment;
     if (pass) t.pass = pass;

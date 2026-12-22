@@ -470,7 +470,7 @@ var UI = (function () {
       h('div', { 'class': 'chips wrap' }, PRESS_OPTS.map(function (o) { return btn(o[1], function () { set(null, null, o[0]); }, o[0] === (press || 'mid') ? 'on' : 'alt'); })),
       h('div', { 'class': 'small dim' }, TACTIC_HELP.ment[ment] + ' ' + TACTIC_HELP.pass[pass] + ' ' + TACTIC_HELP.press[press || 'mid']));
   }
-  // ---------- tactics board: drag (or tap) players into position ----------
+  // ---------- tactics board: tap a player, then another, to swap them ----------
   SCREENS.tactics = function () {
     var c = G.userClub();
     if (!c.xi || c.xi.length !== 11) c.xi = G.lineup(c).slice();
@@ -552,7 +552,7 @@ var UI = (function () {
           h('span', { 'class': 'tf' }, avgOf(p) != null ? h('i', { 'class': mrCls(avgOf(p)) }, avgOf(p).toFixed(1) + ' ') : null, formBlocks(p))));
       });
       info.className = 'small c';
-      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · DRAG A PLAYER ONTO ANOTHER TO SWAP (OR TAP ONE, THEN THE OTHER) - WORKS FOR THE TEAM, SUBS BENCH AND RESERVES. ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
+      info.textContent = 'TEAM RATING ' + Math.round(tot / 11) + ' · TAP A PLAYER, THEN ANOTHER TO SWAP THEM - WORKS FOR THE TEAM, SUBS BENCH AND RESERVES. ORANGE = OUT OF POSITION (HIS OWN POSITION IN BRACKETS).';
       // substitutes' bench: your picks (B), with the assistant filling any empty places
       c.bench = (c.bench || []).filter(function (id) { var p = plr(id); return p && p.c === c.id && c.xi.indexOf(id) < 0; });
       var shown = G.benchFor(c, c.xi);
@@ -576,7 +576,7 @@ var UI = (function () {
             null));
         });
     }
-    // dragging with a finger: a ghost follows, drop it on another player
+    // tapping (a moving finger is a scroll, not a tap)
     function pidAt(x, y) { var e = document.elementFromPoint(x, y); while (e && !(e.dataset && e.dataset.pid)) e = e.parentElement; return e ? +e.dataset.pid : null; }
     area.addEventListener('pointerdown', function (e) {
       if (e.target.closest && e.target.closest('[data-bench]')) return;      // the +/− bench buttons
@@ -585,19 +585,14 @@ var UI = (function () {
     });
     area.addEventListener('pointermove', function (e) {
       if (!drag) return;
-      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) {
-        drag.moved = true;
-        drag.ghost = h('div', { 'class': 'ghost' }, plr(drag.id).n); document.body.appendChild(drag.ghost);
-      }
-      if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; e.preventDefault(); }
+      // a finger that moves is scrolling the page, not picking a player (no dragging - tap one, then the other)
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) drag.moved = true;
     });
     function end(e) {
       if (!drag) return;
       var d = drag; drag = null;
       if (d.ghost) d.ghost.remove();
-      if (!d.moved) { tap(d.id); return; }
-      var target = pidAt(e.clientX, e.clientY);
-      if (target != null && target !== d.id) { swap(d.id, target); sel = null; draw(); }
+      if (!d.moved) tap(d.id);
     }
     area.addEventListener('pointerup', end);
     area.addEventListener('pointercancel', function () { if (drag && drag.ghost) drag.ghost.remove(); drag = null; });
@@ -1143,7 +1138,8 @@ var UI = (function () {
     // ---- subs panel ----
     var selOut = null, selIn = null;
     var halfTime = false;
-    function openPanel(outId, msg) { if (finished) return; paused = true; selOut = outId; selIn = null; drawPanel(msg); panel.style.display = 'flex'; }
+    var selGap = null;
+    function openPanel(outId, msg) { if (finished) return; paused = true; selOut = outId; selIn = null; selGap = null; drawPanel(msg); panel.style.display = 'flex'; }
     function resume() { panel.style.display = 'none'; paused = false; halfTime = false; last = performance.now(); }
     function drawPanel(msg) {
       panel.innerHTML = '';
@@ -1166,6 +1162,7 @@ var UI = (function () {
       ut.on.forEach(function (id, i) {
         var p = m.P(id), f = Math.round(m.fit(ut, id));
         onL.appendChild(h('div', { 'class': 'item' + (selOut === id ? ' sel' : ''), onclick: function () {
+            if (selGap) { m.movePos(ut, id, selGap); selGap = null; selOut = null; refresh(); drawPanel(); return; }
             if (selOut === id) selOut = null;                                         // tap again to unselect
             else if (selOut != null && ut.on.indexOf(selOut) >= 0) { m.swapPos(ut, selOut, id); selOut = null; refresh(); }   // second player: swap positions
             else selOut = id;
@@ -1174,6 +1171,15 @@ var UI = (function () {
           h('span', { 'class': 'pos pos' + ut.slots[i] }, ut.roles[i]), h('span', { 'class': 'grow' }, p.n, G.posOf(p) !== ut.roles[i] ? h('span', { 'class': 'small dim' }, ' (' + G.posOf(p) + ')') : null),
           ut.injured[id] ? h('span', { 'class': 'r small cf' }, 'INJ') : h('span', { 'class': 'small cf ' + fitCls(f) }, f + '%'),
           h('span', { 'class': 'num cr ' + mrCls(ut.mr[id]) }, ut.mr[id].toFixed(1))));
+      });
+      // after a red card: the empty position(s) - tap a player, then the gap, to move him into it
+      m.gaps(ut).forEach(function (g) {
+        onL.appendChild(h('div', { 'class': 'item gap' + (selGap === g.role ? ' sel' : ''), onclick: function () {
+            if (selOut != null && ut.on.indexOf(selOut) >= 0) { m.movePos(ut, selOut, g.role); selOut = null; selGap = null; refresh(); }
+            else selGap = selGap === g.role ? null : g.role;
+            drawPanel();
+          } },
+          h('span', { 'class': 'pos pos' + g.slot }, g.role), h('span', { 'class': 'grow r' }, 'EMPTY (SENT OFF) - TAP A PLAYER TO MOVE HIM HERE')));
       });
       var benchL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'BENCH'),
         h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'ca' }, 'AGE'), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'RAT')));
