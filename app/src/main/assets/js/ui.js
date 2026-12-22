@@ -27,8 +27,15 @@ var UI = (function () {
   // steps back through the screens. Our on-screen ◄ button walks the same history.
   var hist = 0, ignore = 0;
   function push() { try { hist++; location.hash = 'p' + hist; } catch (e) {} }
-  function go(name, arg) { stack.push({ name: name, arg: arg }); render(); push(); }
-  function replace(name, arg) { stack[stack.length - 1] = { name: name, arg: arg }; render(); }
+  // remember where each screen was scrolled to (page and the sideways chip rows), so coming back puts you where you were
+  function snap() { return { y: window.scrollY || 0, chips: [].map.call(el.querySelectorAll('.chips'), function (c) { return c.scrollLeft; }) }; }
+  function restore(v, withY) {
+    if (!v) return;
+    [].forEach.call(el.querySelectorAll('.chips'), function (c, i) { if (v.chips[i] != null) c.scrollLeft = v.chips[i]; });
+    if (withY) window.scrollTo(0, v.y);
+  }
+  function go(name, arg) { if (stack.length) stack[stack.length - 1].view = snap(); stack.push({ name: name, arg: arg }); render(); push(); }
+  function replace(name, arg) { var v = snap(), same = stack[stack.length - 1].name === name; stack[stack.length - 1] = { name: name, arg: arg }; render(); if (same) restore(v, false); }
   function reset(name, arg) {
     stack = [{ name: name, arg: arg }]; render();
     if (hist > 0) { var k = hist; hist = 0; ignore++; try { history.go(-k); } catch (e) { ignore--; } }
@@ -37,7 +44,7 @@ var UI = (function () {
   function back() {
     if (stack[stack.length - 1].name === 'match' || stack[stack.length - 1].name === 'shootout') return true;      // no leaving mid-match
     if (!canBack()) return false;
-    stack.pop(); render();
+    stack.pop(); render(); restore(stack[stack.length - 1].view, true);
     if (hist > 0) { hist--; ignore++; try { history.back(); } catch (e) { ignore--; } }
     return true;
   }
@@ -47,7 +54,7 @@ var UI = (function () {
     if (n >= hist) { hist = n; return; }                 // moved forward: ignore
     hist = n;
     if (stack[stack.length - 1].name === 'match' || stack[stack.length - 1].name === 'shootout') { push(); return; }   // stay in the match
-    if (stack.length > 1) { stack.pop(); render(); }
+    if (stack.length > 1) { stack.pop(); render(); restore(stack[stack.length - 1].view, true); }
   }
   function clearTimers() { timers.forEach(clearInterval); timers = []; if (stopAnim) { stopAnim(); stopAnim = null; } }
   function render() {
@@ -58,6 +65,11 @@ var UI = (function () {
     try { if (window.Android && Android.landscape) Android.landscape(false); } catch (e) {}
     SCREENS[top.name](top.arg);
     window.scrollTo(0, 0);
+    // the selected chip (league, cup...) is always in view in its row
+    [].forEach.call(el.querySelectorAll('.chips'), function (c) {
+      var on = c.querySelector('button.on'); if (!on) return;
+      if (on.offsetLeft + on.offsetWidth > c.scrollLeft + c.clientWidth || on.offsetLeft < c.scrollLeft) c.scrollLeft = Math.max(0, on.offsetLeft - 20);
+    });
   }
   function add() { [].slice.call(arguments).forEach(function (k) { if (k) el.appendChild(k); }); }
   function stars(str) { var n = clamp5(Math.round((str - 38) / 10)); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
@@ -1613,6 +1625,8 @@ var UI = (function () {
       status = outR ? 'KNOCKED OUT IN THE ' + outR + '.' : 'STILL IN IT!';
     }
     add(h('div', { 'class': 'box' + (status === 'STILL IN IT!' || status === 'YOU WON IT!' ? ' hl' : '') }, status, cup.winner != null ? h('div', { 'class': 'y' }, 'WINNERS: ' + club(cup.winner).name) : null));
+    if (inIt) myCupGames(cup);
+    add(h('div', { 'class': 'c small' }, 'ALL RESULTS'));
     cup.rounds.slice().reverse().forEach(function (r, i) {
       var ties = i === 0 ? r.ties : r.ties.filter(function (t) { return t.h === me || t.a === me; });
       if (!ties.length) return;
@@ -1626,7 +1640,28 @@ var UI = (function () {
     });
   };
 
-  // European competitions: league-phase table, your games, then the knockouts
+  // every game you've played (and the next one) in a cup, in order, with the score from your side
+  function myCupGames(cup) {
+    var me = G.S.user, rows = [];
+    cup.rounds.forEach(function (r) {
+      r.ties.forEach(function (t) {
+        if (t.h !== me && t.a !== me) return;
+        var home = t.h === me, opp = club(home ? t.a : t.h), my = home ? t.hg : t.ag, th = home ? t.ag : t.hg;
+        var res = t.hg === null ? '-' : my + '-' + th + (t.pen ? ' P' : '');
+        var col = t.hg === null ? '' : t.win != null ? (t.win === me ? 'g' : 'r') : my > th ? 'g' : my < th ? 'r' : 'y';
+        var lab = (r.label || G.roundLabel(r)).replace('LEAGUE PHASE · MATCHDAY ', 'MD').replace('KNOCKOUT PLAY-OFF', 'PLAY-OFF').replace('ROUND OF 16', 'LAST 16')
+          .replace('QUARTER-FINAL', 'QF').replace('SEMI-FINAL', 'SF').replace('FIRST ROUND', 'R1').replace('SECOND ROUND', 'R2').replace('THIRD ROUND', 'R3')
+          .replace('FOURTH ROUND', 'R4').replace('FIFTH ROUND', 'R5').replace(' 1ST LEG', ' 1').replace(' 2ND LEG', ' 2');
+        if (t.agg) res += ' (' + (home ? t.agg[0] + '-' + t.agg[1] : t.agg[1] + '-' + t.agg[0]) + ')';
+        rows.push(h('div', { 'class': 'item' }, h('span', { 'class': 'dim', style: 'width:6.8em' }, lab + ' W' + r.week),
+          h('span', { 'class': 'grow' }, (home ? 'V ' : '@ ') + opp.name), h('span', { 'class': col, style: 'white-space:nowrap' }, res)));
+      });
+    });
+    if (!rows.length) return;
+    add(h('div', { 'class': 'c small' }, 'YOUR GAMES (' + rows.filter(function (x) { return x.lastChild.textContent !== '-'; }).length + ' PLAYED)'));
+    add(h('div', { 'class': 'list small' }, rows));
+  }
+  // European competitions: your games, the knockouts, then the league-phase table
   function euroScreen(k, cup) {
     var S = G.S, me = S.user, inIt = cup.entrants.indexOf(me) >= 0, tb = cup.final || G.euroTable(k), lp = cup.rounds[cup.rounds.length - 1].lp;
     var status;
@@ -1638,6 +1673,7 @@ var UI = (function () {
       status = cup.final && pos >= 24 ? 'KNOCKED OUT: FINISHED ' + ord(pos + 1) + ' IN THE LEAGUE PHASE.' : outR ? 'KNOCKED OUT IN THE ' + outR + '.' : lp ? 'LEAGUE PHASE: YOU ARE ' + ord(pos + 1) + ' OF 36.' : 'STILL IN IT!';
     }
     add(h('div', { 'class': 'box' + (/STILL|WON|LEAGUE PHASE/.test(status) ? ' hl' : '') }, status, cup.winner != null ? h('div', { 'class': 'y' }, 'WINNERS: ' + club(cup.winner).name) : null));
+    if (inIt) myCupGames(cup);
     // knockout rounds (newest first)
     cup.rounds.slice().reverse().forEach(function (r) {
       if (r.lp) return;
@@ -1649,17 +1685,6 @@ var UI = (function () {
           h('span', { 'class': 'grow' + (t.win === t.a ? ' w' : '') }, club(t.a).name));
       })));
     });
-    // your league-phase games
-    if (inIt) {
-      add(h('div', { 'class': 'c small' }, 'YOUR LEAGUE PHASE GAMES'));
-      add(h('div', { 'class': 'list small' }, cup.sched.map(function (md, i) {
-        var t = md.filter(function (x) { return x.h === me || x.a === me; })[0]; if (!t) return null;
-        var home = t.h === me, opp = club(home ? t.a : t.h), res = t.hg === null ? null : (home ? t.hg + '-' + t.ag : t.ag + '-' + t.hg);
-        var col = res == null ? '' : (home ? t.hg - t.ag : t.ag - t.hg) > 0 ? 'g' : (home ? t.hg - t.ag : t.ag - t.hg) < 0 ? 'r' : 'y';
-        return h('div', { 'class': 'item' }, h('span', { 'class': 'dim', style: 'width:3.6em' }, 'MD' + (i + 1) + ' W' + G.CUPS[k].md[i]),
-          h('span', { 'class': 'grow' }, (home ? 'V ' : '@ ') + opp.name, h('span', { 'class': 'dim' }, ' · ' + (opp.country || G.lgOf(opp).country || ''))), h('span', { 'class': col }, res || '-'));
-      })));
-    }
     // the 36-team table
     add(h('div', { 'class': 'small' }, h('span', { 'class': 'g' }, '■ 1-8 ROUND OF 16'), '  ', h('span', { 'class': 'y' }, '■ 9-24 PLAY-OFFS'), '  ', h('span', { 'class': 'r' }, '■ 25-36 OUT')));
     var t2 = h('table', { 'class': 'ltable' }, h('tr', null, h('th', { 'class': 'club stk1' }, '#  CLUB'), ['P', 'GD', 'PTS', 'W', 'D', 'L', 'F', 'A'].map(function (x, i) { return h('th', { 'class': i === 0 || i === 3 ? 'sep' : '' }, x); })));
