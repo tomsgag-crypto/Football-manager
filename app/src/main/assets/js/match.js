@@ -42,7 +42,7 @@ function LiveMatch(hId, aId, userId) {
     // computer managers pick a style: go for it against weaker sides, sit back against stronger ones
     var gap = strs[side] - strs[1 - side];
     var t = { side: side, club: c, formation: c.formation || '4-4-2', on: xi.slice(), bench: bb.map(function (p) { return p.id; }),
-      subsLeft: 3, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user, yel: {}, reds: 0, sentOff: {},
+      subsLeft: 5, played: {}, start: {}, fit0: {}, mr: {}, injured: {}, pos: {}, user: user, yel: {}, reds: 0, sentOff: {},
       ment: c.ment || 0, pass: c.pass || 'mixed', press: c.press || 'mid' };
     if (!user) { var pl = G.aiPlan(c, G.S.clubs[side ? hId : aId], side === 0); t.ment = pl.ment; t.pass = pl.pass; t.press = pl.press; }
     xi.forEach(function (id) { self.enter(t, id); });
@@ -77,7 +77,7 @@ LiveMatch.prototype = {
   // how much time the fourth official adds: more for goals, subs, cards and injuries in that half
   addTime: function (half) {
     var self = this, from = half === 1 ? 0 : 46;
-    var stops = this.ev.filter(function (e) { var mm = typeof e.m === 'number' ? e.m : parseInt(e.m, 10); return half === 1 ? mm <= 45 && String(e.m).indexOf('90') !== 0 : mm >= from; }).length + (half === 2 ? (6 - this.teams[0].subsLeft - this.teams[1].subsLeft) : 0);
+    var stops = this.ev.filter(function (e) { var mm = typeof e.m === 'number' ? e.m : parseInt(e.m, 10); return half === 1 ? mm <= 45 && String(e.m).indexOf('90') !== 0 : mm >= from; }).length + (half === 2 ? (10 - this.teams[0].subsLeft - this.teams[1].subsLeft) : 0);
     var mins = half === 1 ? 1 + Math.floor(Math.random() * 2) + Math.min(2, Math.floor(stops / 3)) : 2 + Math.floor(Math.random() * 3) + Math.min(3, Math.floor(stops / 3));
     return Math.min(half === 1 ? 4 : 6, mins);
   },
@@ -371,7 +371,7 @@ LiveMatch.prototype = {
     }
     var over = this.add2 != null && this.action >= this.total;
     if (over && this.need && !this.et && this.level()) {
-      // level after 90 minutes: extra time (30 minutes, a fourth substitute each)
+      // level after 90 minutes: extra time (30 minutes, a sixth substitute each)
       this.say('90+' + this.add2, 'FULL TIME ' + this.score[0] + '-' + this.score[1] + ' · EXTRA TIME!', 'c');
       this.et = { start: this.action }; this.total = this.action + 2 * ETA; this.half = 1;
       this.teams.forEach(function (t) { t.subsLeft++; });
@@ -611,7 +611,7 @@ LiveMatch.prototype = {
     if (!t.subsLeft || !t.bench.length) return;
     var self = this, a = this.action;
     var inj = t.on.filter(function (id) { return t.injured[id]; })[0];
-    var due = a === 95 || a === 115 || a === 130;
+    var due = a === 90 || a === 100 || a === 112 || a === 124 || a === 136;
     if (!inj && !due) return;
     var outId = inj != null ? inj : t.on.filter(function (id, i) { return t.slots[i] !== 'G'; })
       .sort(function (x, y) { return self.rating(t, x) - self.rating(t, y); })[0];

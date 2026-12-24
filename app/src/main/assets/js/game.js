@@ -749,7 +749,7 @@ var G = (function () {
   function promoteProspect(pid) {
     var A = S.academy, c = userClub(); if (!A) return 'NO ACADEMY.';
     if (A.used >= ACAD_MOVES) return 'YOU HAVE ALREADY MOVED UP ' + ACAD_MOVES + ' PLAYERS THIS SEASON.';
-    if (c.squad.length >= 32) return 'YOUR SQUAD IS FULL (32). SELL SOMEONE FIRST.';
+    if (c.squad.length >= MAX_SQUAD) return 'YOUR SQUAD IS FULL (' + MAX_SQUAD + '). SELL SOMEONE FIRST.';
     var i = -1; A.list.forEach(function (p, j) { if (p.id === pid) i = j; });
     if (i < 0) return 'HE HAS LEFT THE ACADEMY.';
     var p = A.list.splice(i, 1)[0]; delete p.isNew; p.ct = S.season + 3;
@@ -1298,6 +1298,7 @@ var G = (function () {
 
   // ---------- transfers ----------
   var WINDOWS = [[1, 4], [22, 25]];
+  var MAX_SQUAD = 38;
   function windowOpen() { return WINDOWS.some(function (w) { return S.week >= w[0] && S.week <= w[1]; }); }
   function askingPrice(p, xiCache) {
     var c = S.clubs[p.c], xi = xiCache ? (xiCache[c.id] || (xiCache[c.id] = lineup(c))) : lineup(c);
@@ -1349,16 +1350,25 @@ var G = (function () {
     return out.sort(function (a, b) { return b.str - a.str; });
   }
   function pendingSignings() { return Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(function (p) { return p.pre === S.user; }); }
+  // How many players over the limit the squad would be once this summer's arrivals join
+  function squadOver() {
+    var me = userClub(), stay = me.squad.filter(function (id) { var p = S.players[id]; return p.ct > S.season; }).length;
+    return Math.max(0, stay + pendingSignings().length - MAX_SQUAD);
+  }
+  // selling is allowed in a window, and at the end of the season to make room for arrivals
+  function canSell() { return windowOpen() || (seasonOver() && squadOver() > 0); }
   // Can the user sign this player? Returns {ok, msg}. wm = wage offered as a multiple of his normal wage.
-  function tryBuy(pid, fee, wm) {
-    var p = S.players[pid], me = userClub(), free = isFree(p), pre = !free && preEligible(p), from = free ? null : S.clubs[p.c];
+  // now = buy him for a fee today, even though his deal is nearly up (otherwise it's a pre-contract)
+  function tryBuy(pid, fee, wm, now) {
+    var p = S.players[pid], me = userClub(), free = isFree(p), pre = !free && !now && preEligible(p), from = free ? null : S.clubs[p.c];
     wm = wm || 1;
     if (!p) return { ok: false, msg: 'HE IS NOT AVAILABLE.' };
     if (!free && !pre && !windowOpen()) return { ok: false, msg: 'THE TRANSFER WINDOW IS SHUT.' };
     if (!free && p.pre != null) return { ok: false, msg: p.n + ' HAS ALREADY AGREED TO JOIN ' + S.clubs[p.pre].name + '.' };
     if (free || pre) fee = 0;
     if (fee > me.budget) return { ok: false, msg: 'YOU CAN\'T AFFORD THAT. BUDGET ' + money(me.budget) + '.' };
-    if (me.squad.length + pendingSignings().length >= 32) return { ok: false, msg: 'YOUR SQUAD IS FULL (32). SELL SOMEONE FIRST.' };
+    // pre-contracts are allowed with a full squad: room has to be made before they arrive
+    if (!pre && me.squad.length >= MAX_SQUAD) return { ok: false, msg: 'YOUR SQUAD IS FULL (' + MAX_SQUAD + '). SELL SOMEONE FIRST.' };
     S.refused = S.refused || {};
     if (from && S.refused[pid] === S.season * 100 + S.week) return { ok: false, msg: from.name + ' WON\'T TALK AGAIN THIS WEEK.' };
     // the player: is yours a big enough club, and is the wage right?
@@ -1386,7 +1396,8 @@ var G = (function () {
     if (pre) {
       p.pre = me.id; p.prewm = wm;
       news(p.n + ' has agreed to join ' + me.name + ' on a free transfer in the summer.');
-      return { ok: true, msg: p.n + ' WILL JOIN YOU IN THE SUMMER ON A FREE TRANSFER!' };
+      var over = squadOver();
+      return { ok: true, msg: p.n + ' WILL JOIN YOU IN THE SUMMER ON A FREE TRANSFER!' + (over ? ' YOU WILL NEED TO SELL ' + over + ' BEFORE THE SEASON ENDS.' : '') };
     }
     if (free) {
       joinClub(p, me, 0); p.wm = wm;
@@ -1559,6 +1570,7 @@ var G = (function () {
   function expiring(c) { return c.squad.map(function (id) { return S.players[id]; }).filter(function (p) { return p.ct <= S.season; }); }
   // End of season: deals that have run out
   function expireContracts() {
+    var arrivals = [];
     S.clubs.forEach(function (c) {
       c.squad.slice().forEach(function (id) {
         var p = S.players[id];
@@ -1568,9 +1580,9 @@ var G = (function () {
           var to = S.clubs[p.pre], wm = p.prewm || 1;
           c.squad.splice(c.squad.indexOf(id), 1); if (c.xi && c.xi.indexOf(id) >= 0) c.xi = null;
           if (c.bench) c.bench = c.bench.filter(function (x) { return x !== id; });
+          if (to.id === S.user) { arrivals.push({ p: p, wm: wm }); return; }   // once everyone leaving has gone
           to.squad.push(id); p.c = to.id; p.ct = S.season + irand(2, 4); p.wm = wm; delete p.pre; delete p.prewm;
-          if (to.id === S.user) news(p.n + ' has joined you on a free transfer.');
-          else if (c.id === S.user) news(p.n + ' has left to join ' + to.name + '. His contract ran out.');
+          if (c.id === S.user) news(p.n + ' has left to join ' + to.name + '. His contract ran out.');
           return;
         }
         if (c.id === S.user) {
@@ -1590,6 +1602,17 @@ var G = (function () {
     var fa = Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(isFree).sort(function (a, b) { return b.r - a.r; });
     fa.slice(120).forEach(function (p) { delete S.players[p.id]; });
     seedFreeAgents(Math.max(0, 40 - Math.min(fa.length, 120)));
+    // your pre-contract signings arrive, best first; no room means back to the free list
+    arrivals.sort(function (a, b) { return b.p.r - a.p.r; }).forEach(function (x) {
+      var p = x.p, me = userClub();
+      if (me.squad.length >= MAX_SQUAD) {
+        makeFree(p);
+        news('NO ROOM FOR ' + p.n + ': your squad is full (' + MAX_SQUAD + '). He is back on the free transfer list.');
+        return;
+      }
+      me.squad.push(p.id); p.c = me.id; p.ct = S.season + irand(2, 4); p.wm = x.wm; delete p.pre; delete p.prewm;
+      news(p.n + ' has joined you on a free transfer.');
+    });
   }
   function contractReminder() {
     var list = expiring(userClub());
@@ -1936,7 +1959,7 @@ var G = (function () {
   function meta(slot) { try { return JSON.parse(localStorage.getItem(slot + '_meta')); } catch (e) { return null; } }
 
   return {
-    get S() { return S; }, WEEKS: WEEKS, restBeforeMatch: restBeforeMatch, dateOf: dateOf, wageAsk: wageAsk, baseWage: baseWage, rivalsFor: rivalsFor, isFree: isFree, preEligible: preEligible, pendingSignings: pendingSignings, ACAD_MOVES: ACAD_MOVES, promoteProspect: promoteProspect, academyNextChange: academyNextChange, natOf: natOfP, onDuty: onDuty, INTL_WEEKS: INTL_WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
+    get S() { return S; }, WEEKS: WEEKS, restBeforeMatch: restBeforeMatch, dateOf: dateOf, wageAsk: wageAsk, baseWage: baseWage, rivalsFor: rivalsFor, isFree: isFree, preEligible: preEligible, squadOver: squadOver, canSell: canSell, MAX_SQUAD: MAX_SQUAD, pendingSignings: pendingSignings, ACAD_MOVES: ACAD_MOVES, promoteProspect: promoteProspect, academyNextChange: academyNextChange, natOf: natOfP, onDuty: onDuty, INTL_WEEKS: INTL_WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, lgOf: lgOf, euroTable: euroTable, EURO_KEYS: EURO_KEYS, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
     lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,

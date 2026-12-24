@@ -251,7 +251,15 @@ var UI = (function () {
       h('span', { 'class': 'o' }, exp.length + ' CONTRACT' + (exp.length > 1 ? 'S' : '') + ' ENDING THIS SEASON ►'), h('div', null, exp.slice(0, 4).map(function (p) { return p.n; }).join(', '))));
     if (G.seasonOver()) {
       left.appendChild(h('div', { 'class': 'box hl' }, h('h2', null, 'THE SEASON IS OVER'), h('p', null, 'YOU FINISHED ' + ord(pos) + ' IN THE ' + lg.name + '.')));
-      left.appendChild(btn('END OF SEASON ►', function () { var sm = G.endSeason(); autosave(); go('seasonEnd', sm); }, 'go'));
+      var over = G.squadOver();
+      if (over) left.appendChild(h('div', { 'class': 'box', style: 'border-color:var(--red)' },
+        h('h2', { 'class': 'r' }, 'SELL ' + over + ' PLAYER' + (over > 1 ? 'S' : '') + ' FIRST'),
+        h('p', { 'class': 'small' }, 'JOINING THIS SUMMER: ' + G.pendingSignings().map(function (p) { return p.n; }).join(', ') + '. THE SQUAD LIMIT IS ' + G.MAX_SQUAD + '. SELL OR RELEASE ' + over + ', OR ' + (over > 1 ? 'THE LOWEST RATED ARRIVALS GO' : 'THE LOWEST RATED ARRIVAL GOES') + ' BACK ON THE FREE TRANSFER LIST.'),
+        btn('GO TO SQUAD', function () { go('squad'); }, 'go')));
+      left.appendChild(btn(over ? 'END SEASON ANYWAY ►' : 'END OF SEASON ►', function () {
+        if (over && this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'TAP AGAIN TO CONFIRM'; return; }
+        var sm = G.endSeason(); autosave(); go('seasonEnd', sm);
+      }, over ? 'danger' : 'go'));
     } else {
       var fx = G.nextUserFixture();
       if (fx) {
@@ -759,7 +767,7 @@ var UI = (function () {
       });
     }
     var speedBtn = btn('X1', function () { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; speedBtn.textContent = 'X' + speed; }, 'alt');
-    var subsBtn = btn('SUBS (3)', function () { openPanel(null, ''); });
+    var subsBtn = btn('SUBS (5)', function () { openPanel(null, ''); });
     var skipBtn = btn('SKIP', function () { cs = null; m.runToEnd(); draw(performance.now()); finish(); }, 'alt');
     var cutsBtn = btn(CUTS() ? 'CUTS ON' : 'CUTS OFF', function () { try { localStorage.setItem('fm_cuts', CUTS() ? 'off' : 'on'); } catch (e) {} cutsBtn.textContent = CUTS() ? 'CUTS ON' : 'CUTS OFF'; }, 'alt');
     var ctrls = h('div', { 'class': 'row-btns' }, speedBtn, subsBtn, cutsBtn, skipBtn);
@@ -1262,7 +1270,7 @@ var UI = (function () {
     function say(t, cls) { msg.style.display = ''; msg.className = 'box ' + (cls || ''); msg.textContent = t; }
     add(topbar('ACADEMY'),
       h('div', { 'class': 'bar small' }, h('span', null, 'MOVES LEFT ', h('span', { 'class': left ? 'g' : 'r' }, left + '/' + G.ACAD_MOVES)),
-        h('span', null, 'SQUAD ' + c.squad.length + '/32'), h('span', null, nx ? 'LIST CHANGES IN ' + nx + (nx === 1 ? ' WEEK' : ' WEEKS') : 'SEASON ENDING')),
+        h('span', null, 'SQUAD ' + c.squad.length + '/' + G.MAX_SQUAD), h('span', null, nx ? 'LIST CHANGES IN ' + nx + (nx === 1 ? ' WEEK' : ' WEEKS') : 'SEASON ENDING')),
       h('div', { 'class': 'small dim' }, 'YOUNGSTERS AGED 15-18. MOVE UP TO ' + G.ACAD_MOVES + ' A SEASON INTO THE FIRST TEAM. EVERY 4 WEEKS A FEW LEAVE AND NEW ONES ARRIVE, SO DON\'T WAIT TOO LONG ON A GEM.'), msg);
     var tb = h('table', { 'class': 'squad' }, h('tr', null, h('th', { 'class': 'sq-name' }, 'POS · PLAYER'), ['AGE', 'NAT', 'RAT', 'POT'].map(function (x) { return h('th', null, x); }), h('th', null, '')));
     A.list.slice().sort(function (x, y) { return y.pot - x.pot; }).forEach(function (p) {
@@ -1438,13 +1446,14 @@ var UI = (function () {
       var wa = G.wageAsk(p, me0), rv = G.rivalsFor(p, ask), bw = G.baseWage(p), WO = [1, 1.25, 1.5, 2, 2.5];
       var wm = wa.no ? 1 : (WO.filter(function (x) { return x >= wa.mult - 0.001; })[0] || 2.5), chips = [];
       var canBuy = free || pre || G.windowOpen();
+      var nowAsk = pre && G.windowOpen() ? G.askingPrice(p) : 0;
       function wl(x) { return money(Math.round(bw * x / 50) * 50) + '/WK'; }
       add(h('div', { 'class': 'box hl' },
         row(free ? 'TRANSFER FEE' : pre ? 'TRANSFER FEE (CONTRACT ENDING)' : 'ASKING PRICE', free || pre ? 'FREE' : money(ask), 'y'), row('YOUR BUDGET', money(me0.budget)),
         row('WAGE HE WANTS', wa.no ? 'WON\'T JOIN YOU' : wl(wa.mult), wa.no ? 'r' : 'w'),
         wa.no ? h('div', { 'class': 'r small' }, 'HE DOESN\'T THINK ' + me0.name + ' ARE BIG ENOUGH. NO WAGE WILL CHANGE HIS MIND.') : wa.gap > 0 ? h('div', { 'class': 'o small' }, 'HE THINKS HE\'S TOO GOOD FOR YOUR CLUB, SO HE WANTS EXTRA MONEY.') : null,
         rv.length ? h('div', { 'class': 'o small' }, 'OTHER CLUBS INTERESTED: ' + rv.slice(0, 3).map(function (c) { return c.name; }).join(', ') + (rv.length > 3 ? ' +' + (rv.length - 3) + ' MORE' : '') + '. A BIGGER CLUB MAY BEAT YOU TO HIM.') : null,
-        pre ? h('div', { 'class': 'g small' }, 'HIS CONTRACT ENDS THIS SUMMER, SO YOU CAN AGREE A FREE TRANSFER NOW. HE JOINS AFTER THE SEASON.') : null,
+        pre ? h('div', { 'class': 'g small' }, 'HIS CONTRACT ENDS THIS SUMMER, SO YOU CAN AGREE A FREE TRANSFER NOW AND HE JOINS AFTER THE SEASON' + (nowAsk ? ', OR PAY ' + money(nowAsk) + ' TO SIGN HIM TODAY.' : '.')) : null,
         p.pre != null ? h('div', { 'class': 'r small' }, 'HE HAS ALREADY AGREED TO JOIN ' + club(p.pre).name + '.') : null,
         !canBuy ? h('div', { 'class': 'r small' }, 'THE WINDOW IS SHUT. YOU CAN BUY IN WEEKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ' AND ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + '.') : null));
       if (!wa.no) {
@@ -1452,7 +1461,8 @@ var UI = (function () {
           var b = btn(wl(x), function () { wm = x; chips.forEach(function (c, i) { c.className = WO[i] === wm ? 'on' : 'alt'; }); }, x === wm ? 'on' : 'alt'); chips.push(b); return b;
         })));
       }
-      if (free || pre) add(h('div', { 'class': 'row-btns' }, btn(pre ? 'AGREE FREE TRANSFER' : 'SIGN HIM', function () { var r = G.tryBuy(pid, 0, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !canBuy || wa.no || p.pre != null)));
+      if (free || pre) add(h('div', { 'class': 'row-btns' }, btn(pre ? 'AGREE FREE TRANSFER' : 'SIGN HIM', function () { var r = G.tryBuy(pid, 0, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !canBuy || wa.no || p.pre != null),
+        nowAsk ? btn('SIGN NOW · ' + money(nowAsk), function () { var r = G.tryBuy(pid, nowAsk, wm, true); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'alt', wa.no) : null));
       else add(h('div', { 'class': 'row-btns' },
         btn('BID ' + money(Math.round(ask * 0.8 / 1000) * 1000), function () { var r = G.tryBuy(pid, Math.round(ask * 0.8 / 1000) * 1000, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'alt', !canBuy || wa.no),
         btn('PAY ' + money(ask), function () { var r = G.tryBuy(pid, ask, wm); say(r.msg, r.ok ? 'hl' : ''); if (r.ok) { autosave(); this.parentNode.remove(); } }, 'go', !canBuy || wa.no)));
@@ -1462,13 +1472,13 @@ var UI = (function () {
       if (offer) bx.appendChild(h('div', { 'class': 'box hl' }, club(offer.club).name + ' HAVE OFFERED ' + money(offer.fee) + '.'));
       bx.appendChild(h('div', { 'class': 'row-btns' },
         btn(offer ? 'ACCEPT ' + money(offer.fee) : 'FIND A BUYER', function () {
-          if (!G.windowOpen()) { say('THE WINDOW IS SHUT.'); return; }
+          if (!G.canSell()) { say('THE WINDOW IS SHUT.'); return; }
           var o = offer || G.bestBid(pid);
           if (!o) { say('NO CLUB WANTS TO BUY HIM RIGHT NOW.'); return; }
           if (!offer) { offer = o; say(club(o.club).name + ' WILL PAY ' + money(o.fee) + '. TAP ACCEPT TO SELL.', 'hl'); this.textContent = 'ACCEPT ' + money(o.fee); return; }
           var err = G.sellTo(pid, o.club, o.fee); if (err) { say(err); return; }
           autosave(); say(p.n + ' HAS BEEN SOLD.', 'hl'); bx.remove();
-        }, 'go', !G.windowOpen()),
+        }, 'go', !G.canSell()),
         btn('RELEASE', function () {
           if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'TAP AGAIN'; return; }
           var err = G.release(pid); if (err) { say(err); return; } autosave(); back();
@@ -1481,7 +1491,7 @@ var UI = (function () {
   SCREENS.transfers = function (tab) {
     var me = G.userClub(), S = G.S;
     add(topbar('TRANSFERS'),
-      h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/32'),
+      h('div', { 'class': 'bar small' }, h('span', null, 'BUDGET ', h('span', { 'class': 'w' }, money(me.budget))), h('span', null, 'SQUAD ' + me.squad.length + '/' + G.MAX_SQUAD),
         h('span', { 'class': G.windowOpen() ? 'g' : 'r' }, G.windowOpen() ? 'WINDOW OPEN' : 'WINDOW SHUT (WKS ' + G.WINDOWS[0][0] + '-' + G.WINDOWS[0][1] + ', ' + G.WINDOWS[1][0] + '-' + G.WINDOWS[1][1] + ')')),
       h('div', { 'class': 'chips' }, [['buy', 'BUY'], ['free', 'FREE AGENTS'], ['offers', 'OFFERS (' + (S.offers || []).length + ')'], ['news', 'DONE DEALS']].map(function (x) {
         return btn(x[1], function () { replace('transfers', x[0]); }, x[0] === tab ? 'on' : 'alt');
