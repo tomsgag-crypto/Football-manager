@@ -1436,9 +1436,17 @@ var UI = (function () {
         return h('div', { 'class': 'sk' }, h('span', null, k[1]), h('div', { 'class': 'skbar' }, h('div', { style: 'width:' + v + '%;background:' + (v >= 75 ? 'var(--green)' : v >= 50 ? 'var(--yellow)' : 'var(--red)') })), h('b', null, v));
       })), msg);
     if (mine && G.yearsLeft(p) <= 2) {
+      var rbw = G.baseWage(p), want = G.renewAsk(p), rchips = [];
+      var RO = [1, 1.25, 1.5, 2, 2.5].concat([p.wm || 1, want]).sort(function (a, b) { return a - b; }).filter(function (x, i, a) { return !i || x - a[i - 1] > 0.001; });
+      var rwm = want;
+      var rwl = function (x) { return money(Math.round(rbw * x / 50) * 50) + '/WK'; };
+      add(h('div', { 'class': 'box' }, row('WAGE NOW', money(G.wage(p)) + '/WK'), row('WAGE HE WANTS TO STAY', rwl(want), 'y')),
+        h('div', { 'class': 'c small' }, 'WAGE YOU OFFER:'), h('div', { 'class': 'chips wrap' }, RO.map(function (x) {
+          var b = btn(rwl(x), function () { rwm = x; rchips.forEach(function (c, i) { c.className = RO[i] === rwm ? 'on' : 'alt'; }); }, x === rwm ? 'on' : 'alt'); rchips.push(b); return b;
+        })));
       add(h('div', { 'class': 'c small' }, G.yearsLeft(p) <= 1 ? 'HIS CONTRACT ENDS THIS SEASON. RENEW IT OR HE LEAVES FOR FREE IN THE SUMMER.' : 'RENEW HIS CONTRACT:'),
         h('div', { 'class': 'row-btns' }, [1, 2, 3].map(function (y) {
-          return btn('+' + y + (y === 1 ? ' YEAR' : ' YEARS'), function () { var err = G.renew(pid, y); if (err) { say(err); return; } autosave(); replace('player', pid); }, y === 2 ? 'go' : 'alt');
+          return btn('+' + y + (y === 1 ? ' YEAR' : ' YEARS'), function () { var err = G.renew(pid, y, rwm); if (err) { say(err); return; } autosave(); replace('player', pid); }, y === 2 ? 'go' : 'alt');
         })));
     }
     if (!mine) {

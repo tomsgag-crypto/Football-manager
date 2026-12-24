@@ -1559,11 +1559,18 @@ var G = (function () {
   // ---------- contracts ----------
   // p.ct is the last season of a player's deal (e.g. 2027 = ends summer 2028)
   function yearsLeft(p) { return p.ct - S.season + 1; }
-  function renew(pid, years) {
-    var p = S.players[pid];
+  // The least one of your own players will re-sign for, as a multiple of his normal wage (never a pay cut)
+  function renewAsk(p) {
+    var w = wageAsk(p, userClub());
+    return Math.max(p.wm || 1, w.no ? 2.5 : Math.min(2.5, w.mult));
+  }
+  function renew(pid, years, wm) {
+    var p = S.players[pid], want = renewAsk(p);
+    wm = wm || want;
     if (p.pre != null) return p.n + ' HAS ALREADY AGREED TO JOIN ' + S.clubs[p.pre].name + '.';
     if (p.a >= 33 && years > 1) return p.n + ' IS ' + p.a + ' - HE CAN ONLY HAVE ONE YEAR.';
-    p.ct = S.season + years;
+    if (wm < want - 0.001) return p.n + ' WANTS AT LEAST ' + money(Math.round(baseWage(p) * want / 50) * 50) + ' A WEEK TO STAY.';
+    p.ct = S.season + years; p.wm = wm;
     news(p.n + ' signs a new ' + years + '-year contract.');
     return null;
   }
@@ -1968,7 +1975,7 @@ var G = (function () {
     userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, needsWinner: needsWinner, livePreview: livePreview, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
     windowOpen: windowOpen, askingPrice: askingPrice, tryBuy: tryBuy, bestBid: bestBid, sellTo: sellTo, release: release,
     seatOptions: seatOptions, facilCost: facilCost, buildSeats: buildSeats, upgradeFacilities: upgradeFacilities,
-    askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
+    askBoard: askBoard, boardMoney: boardMoney, aiPlan: aiPlan, yearsLeft: yearsLeft, renew: renew, renewAsk: renewAsk, expiring: expiring, jobOffers: jobOffers, takeJob: takeJob,
     news: news, save: save, load: load, meta: meta, exportCode: exportCode, importCode: importCode, roundForWeek: roundForWeek,
     chooseClub: function (id) {
       S.user = id; S.board = { conf: 60, target: null }; academyStart();
