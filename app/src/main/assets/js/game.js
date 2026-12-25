@@ -201,7 +201,7 @@ var G = (function () {
     'Pedro Porro': 'RB', 'Destiny Udogie': 'LB', 'Cristian Romero': 'CB', 'Micky van de Ven': 'CB', 'James Maddison': 'AM', 'Dejan Kulusevski': 'RW', 'Dominic Solanke': 'ST', 'Xavi Simons': 'AM',
     'Mohammed Kudus ': 'RW', 'Richarlison': 'ST', 'Pape Matar Sarr': 'CM', 'João Palhinha': 'DM', 'Rodrigo Bentancur': 'CM', 'Lucas Paquetá': 'AM', 'Tomáš Souček': 'CM',
     'Murillo': 'CB', 'Morgan Gibbs-White': 'AM', 'Elliot Anderson': 'CM', 'Callum Hudson-Odoi': 'LW', 'Chris Wood': 'ST', 'Dango Ouattara': 'RW', 'Igor Thiago': 'ST', 'Kevin Schade': 'LW',
-    'Carlos Baleba': 'DM', 'Kaoru Mitoma': 'LW', 'Danny Welbeck': 'ST', 'Georginio Rutter': 'AM', 'Yankuba Minteh': 'RW', 'Pervis Estupiñán': 'LB', 'Adam Wharton': 'DM', 'Marc Guéhi': 'CB',
+    'Carlos Baleba': 'DM', 'Kaoru Mitoma': 'LW', 'Danny Welbeck': 'ST', 'Georginio Rutter': 'AM', 'Yankuba Minteh': 'RM', 'Pervis Estupiñán': 'LB', 'Adam Wharton': 'DM', 'Marc Guéhi': 'CB',
     'Daniel Muñoz': 'RB', 'Tyrick Mitchell': 'LB', 'Ismaïla Sarr': 'RW', 'Jack Grealish': 'LW', 'Iliman Ndiaye': 'LW', 'Jordan Pickford': 'GK', 'James Garner': 'CM', 'Dwight McNeil': 'LM',
     'Alisson': 'GK', 'David Raya': 'GK', 'Gianluigi Donnarumma': 'GK', 'Thibaut Courtois': 'GK', 'Manuel Neuer': 'GK', 'Robert Sánchez': 'GK', 'Emiliano Martínez': 'GK', 'Nick Pope': 'GK',
     'Guglielmo Vicario': 'GK', 'André Onana': 'GK', 'Senne Lammens': 'GK', 'Marc-André ter Stegen': 'GK', 'Yann Sommer': 'GK', 'Mike Maignan': 'GK', 'Gregor Kobel': 'GK' };
