@@ -565,9 +565,9 @@ var UI = (function () {
       c.bench = (c.bench || []).filter(function (id) { var p = plr(id); return p && p.c === c.id && c.xi.indexOf(id) < 0; });
       var shown = G.benchFor(c, c.xi);
       benchBox.innerHTML = '';
-      benchBox.appendChild(h('div', { 'class': 'bar small' }, h('span', { 'class': 'c' }, 'SUBS BENCH (' + shown.length + '/7)'),
+      benchBox.appendChild(h('div', { 'class': 'bar small' }, h('span', { 'class': 'c' }, 'SUBS BENCH (' + shown.length + '/' + G.benchSize(c) + ')'),
         h('span', null, btn('LET ASSISTANT PICK', function () { c.bench = []; autosave(); draw(); }, 'alt mini'))));
-      shown.forEach(function (id) {
+      shown.slice().sort(function (a, b) { return byPos(plr(a), plr(b)); }).forEach(function (id) {
         var p = plr(id), picked = c.bench.indexOf(id) >= 0;
         benchBox.appendChild(h('div', { 'class': 'item' + (sel === id ? ' sel' : ''), 'data-pid': id },
           h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, picked ? null : h('span', { 'class': 'small dim' }, ' (ASSISTANT)'), formLine(p)),
@@ -575,7 +575,7 @@ var UI = (function () {
       });
       side.innerHTML = '';
       c.squad.filter(function (id) { return c.xi.indexOf(id) < 0 && shown.indexOf(id) < 0; }).map(plr)
-        .sort(function (a, b) { return 'GDMF'.indexOf(a.p) - 'GDMF'.indexOf(b.p) || b.r - a.r; })
+        .sort(byPos)
         .forEach(function (p) {
           side.appendChild(h('div', { 'class': 'item' + (sel === p.id ? ' sel' : ''), 'data-pid': p.id },
             h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n, formLine(p)),
@@ -675,7 +675,9 @@ var UI = (function () {
     return KITS_PARSED[name.toLowerCase()] || null;
   }
   var SPARE = ['#ff4444', '#3f5fff', '#ffffff', '#ffee33', '#88ccff', '#a8325e', '#ff9933', '#aa66ff', '#333333'];
-  var AWAYS = ['#ffee33', '#88ccff', '#ff3333', '#3f5fff', '#ffffff', '#2fbf5a', '#222222', '#aa66ff', '#ff9933'];
+  var AWAYS = ['#ffffff', '#222222', '#88ccff', '#2a3f99', '#ff3333', '#3f5fff', '#a8325e', '#aa66ff', '#ff9933', '#ff88bb'];
+  // only these keep a yellow change shirt; lots of others are listed with one, which filled the league with yellow away sides
+  var YELLOW_AWAY = { 'arsenal': 1, 'chelsea': 1, 'newcastle united': 1, 'liverpool': 0 };
   function rgb(c) { return [1, 3, 5].map(function (i) { return parseInt(c.slice(i, i + 2), 16); }); }
   function cdist(a, b) { a = rgb(a); b = rgb(b); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
   function nameHash(n) { var hsh = 0; for (var i = 0; i < n.length; i++) hsh = (hsh * 31 + n.charCodeAt(i)) >>> 0; return hsh; }
@@ -690,7 +692,7 @@ var UI = (function () {
   function matchKits(hc, ac) {
     var hk = clubKit(hc), ak = clubKit(ac);
     if (kitsClash(hk, ak)) {                            // clash: the away team wears its own away shirt, or a change strip
-      var away = ak.a ? { c: ak.a, s: ak.a === '#ffffff' ? '#222222' : '#ffffff', st: null } : null;
+      var away = ak.a && (ak.a !== KC.y || YELLOW_AWAY[ac.name.toLowerCase()]) ? { c: ak.a, s: ak.a === '#ffffff' ? '#222222' : '#ffffff', st: null } : null;
       if (!away || kitsClash(hk, away)) {
         var opts = AWAYS.filter(function (c) { return !kitsClash(hk, { c: c, st: null }) && cdist(c, hk.s) >= 60; });
         var alt = opts.length ? opts[nameHash(ac.name) % opts.length] : '#ffee33';
@@ -1192,7 +1194,7 @@ var UI = (function () {
       var benchL = h('div', { 'class': 'list' }, h('div', { 'class': 'c small' }, 'BENCH'),
         h('div', { 'class': 'item small dim' }, h('span', { 'class': 'grow' }, ''), h('span', { 'class': 'ca' }, 'AGE'), h('span', { 'class': 'cf' }, 'FIT'), h('span', { 'class': 'cr' }, 'RAT')));
       if (!ut.bench.length) benchL.appendChild(h('div', { 'class': 'dim' }, 'NOBODY LEFT'));
-      ut.bench.forEach(function (id) {
+      ut.bench.slice().sort(function (a, b) { return byPos(m.P(a), m.P(b)); }).forEach(function (id) {
         var p = m.P(id);
         benchL.appendChild(h('div', { 'class': 'item' + (selIn === id ? ' sel' : ''), onclick: function () { selIn = id; drawPanel(); } },
           h('span', { 'class': 'pos pos' + p.p }, G.posOf(p)), h('span', { 'class': 'grow' }, p.n),
@@ -1221,6 +1223,8 @@ var UI = (function () {
   var POS_ORDER = ['GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'LM', 'RM', 'AM', 'LW', 'RW', 'ST'];
   var POS_LONG = { GK: 'GOALKEEPERS', LB: 'LEFT BACKS', CB: 'CENTRE BACKS', RB: 'RIGHT BACKS', DM: 'DEFENSIVE MIDFIELD', CM: 'CENTRAL MIDFIELD', LM: 'LEFT MIDFIELD', RM: 'RIGHT MIDFIELD', AM: 'ATTACKING MIDFIELD', LW: 'LEFT WINGERS', RW: 'RIGHT WINGERS', ST: 'STRIKERS' };
   function posRank(p) { var i = POS_ORDER.indexOf(G.posOf(p)); return i < 0 ? 99 : i; }
+  // goalkeepers first, then defence through to attack; best first in each position
+  function byPos(a, b) { return posRank(a) - posRank(b) || b.r - a.r; }
   SCREENS.squad = function (sortKey) {
     var c = G.userClub(), xi = G.lineup(c), key = sortKey || 'pos';
     var cols = [['a', 'AGE'], ['nt', 'NAT'], ['r', 'RAT'], ['fit', 'FIT'], ['avg', 'AVG']].concat(G.SKILLS.map(function (k) { return [k[0], { pa: 'PAS', pc: 'PAC', sh: 'SHO', tk: 'TAC', gk: 'GK', at: 'ATT', df: 'DEF' }[k[0]]]; }));

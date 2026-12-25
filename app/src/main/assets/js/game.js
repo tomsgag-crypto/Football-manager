@@ -220,10 +220,17 @@ var G = (function () {
     if (p.p === 'M') return sc.dm > 6 ? 'DM' : sc.dm < -6 ? 'AM' : sc.pace > 4 ? side + 'M' : pick(['CM', 'CM', 'DM', 'AM', side + 'M']);
     return sc.pace > 4 && sc.fin < 4 ? side + 'W' : Math.random() < 0.25 ? side + 'W' : 'ST';
   }
+  // a real player's checked position wins, even if the squad list had him as a midfielder and he's a winger
+  function useKnown(p) {
+    var r = KNOWN_ROLES[p.n];
+    if (!r) return false;
+    if (ROLE_GROUP[r] !== p.p) { if (!p.real || p.p === 'G' || r === 'GK') return false; p.p = ROLE_GROUP[r]; }
+    p.sp = r; return true;
+  }
   // a whole squad, so each club ends up with a sensible spread (two full-backs a side, wingers, a holding man...)
   function assignRoles(c) {
     var ps = c.squad.map(function (id) { return S.players[id]; });
-    var known = function (p) { if (KNOWN_ROLES[p.n] && ROLE_GROUP[KNOWN_ROLES[p.n]] === p.p) { p.sp = KNOWN_ROLES[p.n]; return true; } return false; };
+    var known = function (p) { return useKnown(p); };
     ps.forEach(function (p) { p.sp = null; if (p.p === 'G') p.sp = 'GK'; else known(p); });
     var free = function (g) { return ps.filter(function (p) { return p.p === g && !p.sp; }); };
     var has = function (r) { return ps.filter(function (p) { return p.sp === r; }).length; };
@@ -417,15 +424,18 @@ var G = (function () {
     return slots;
   }
   // The user's chosen XI in slot order; injured or departed players are replaced in their slot
-  // The 7 substitutes: the manager's own picks first, then the assistant fills any gaps (always with a keeper if possible)
+  // how many substitutes each league lets you name
+  var BENCH_SIZE = { ENG1: 9, ENG2: 9, ENG3: 7, ENG4: 7, ESP1: 12, ESP2: 12, ITA1: 15, ITA2: 12, GER1: 9, GER2: 9, FRA1: 9, FRA2: 9, NED1: 12, NED2: 12, POR1: 9, POR2: 9, EUR: 12 };
+  function benchSize(c) { return BENCH_SIZE[c.league] || 9; }
+  // The substitutes: the manager's own picks first, then the assistant fills any gaps (always with a keeper if possible)
   function benchFor(c, xi) {
     xi = xi || lineup(c);
     var ok = function (p) { return p && p.c === c.id && p.inj <= 0 && !(p.ban > 0) && xi.indexOf(p.id) < 0; };
-    var mine = (c.bench || []).map(function (id) { return S.players[id]; }).filter(ok).slice(0, 7);
+    var mine = (c.bench || []).map(function (id) { return S.players[id]; }).filter(ok).slice(0, benchSize(c));
     var rest = available(c).filter(function (p) { return ok(p) && mine.indexOf(p) < 0; }).sort(function (a, b) { return formRating(b) - formRating(a); });
-    var out = mine.slice();
-    if (!out.some(function (p) { return p.p === 'G'; }) && out.length < 7) { var gk = rest.filter(function (p) { return p.p === 'G'; })[0]; if (gk) { out.unshift(gk); rest.splice(rest.indexOf(gk), 1); } }
-    while (out.length < 7 && rest.length) out.push(rest.shift());
+    var out = mine.slice(), size = benchSize(c);
+    if (!out.some(function (p) { return p.p === 'G'; }) && out.length < size) { var gk = rest.filter(function (p) { return p.p === 'G'; })[0]; if (gk) { out.unshift(gk); rest.splice(rest.indexOf(gk), 1); } }
+    while (out.length < size && rest.length) out.push(rest.shift());
     return out.map(function (p) { return p.id; });
   }
   function lineup(c) {
@@ -1349,6 +1359,19 @@ var G = (function () {
     });
     return out.sort(function (a, b) { return b.str - a.str; });
   }
+  // Which of the interested clubs gets him: usually one at about his level, sometimes bigger or smaller,
+  // and a club that has already pipped you this season is much less likely to do it again
+  function pickRival(p, rivals) {
+    if (!S.beat || S.beat.season !== S.season) S.beat = { season: S.season, n: {} };
+    var nat = natOfP(p), w = rivals.map(function (c) {
+      var d = (c.str - p.r - 4) / 5;
+      return (1 / (1 + d * d)) * (natOf(c) === nat ? 1.5 : 1) / (1 + 3 * (S.beat.n[c.id] || 0));
+    });
+    var x = Math.random() * w.reduce(function (a, b) { return a + b; }, 0), i = 0;
+    while (i < w.length - 1 && (x -= w[i]) > 0) i++;
+    S.beat.n[rivals[i].id] = (S.beat.n[rivals[i].id] || 0) + 1;
+    return rivals[i];
+  }
   function pendingSignings() { return Object.keys(S.players).map(function (k) { return S.players[k]; }).filter(function (p) { return p.pre === S.user; }); }
   // How many players over the limit the squad would be once this summer's arrivals join
   function squadOver() {
@@ -1383,9 +1406,10 @@ var G = (function () {
     // the competition: a bigger club that wants him too usually wins him
     var rivals = rivalsFor(p, fee || 0);
     if (rivals.length) {
-      var R = rivals[0], d = R.str - me.str;
+      var d = rivals[0].str - me.str;   // how hard it is depends on the biggest club in for him
       var chance = (d > 2 ? 0.45 : d >= -2 ? 0.25 : 0.08) * Math.min(1.3, 0.7 + rivals.length * 0.1) * (p.r >= 70 ? 1.1 : 1);
       if (Math.random() < chance) {
+        var R = pickRival(p, rivals);
         if (free) joinClub(p, R, 0);
         else if (pre) { p.pre = R.id; p.prewm = 1; }
         else movePlayer(p, R, askingPrice(p));
@@ -1933,7 +1957,7 @@ var G = (function () {
         if (S.user != null && !S.academy) academyStart();
         if (S.user != null && !S.fa) seedFreeAgents(40);
         // positions: real players always get their checked position (older saves had random ones)
-        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.real && KNOWN_ROLES[p.n] && ROLE_GROUP[KNOWN_ROLES[p.n]] === p.p) p.sp = KNOWN_ROLES[p.n]; });
+        Object.keys(S.players).forEach(function (k) { var p = S.players[k]; if (p.real) useKnown(p); });
         return true;
       }
     } catch (e) {}
@@ -1969,7 +1993,7 @@ var G = (function () {
     get S() { return S; }, WEEKS: WEEKS, restBeforeMatch: restBeforeMatch, dateOf: dateOf, wageAsk: wageAsk, baseWage: baseWage, rivalsFor: rivalsFor, isFree: isFree, preEligible: preEligible, squadOver: squadOver, canSell: canSell, MAX_SQUAD: MAX_SQUAD, pendingSignings: pendingSignings, ACAD_MOVES: ACAD_MOVES, promoteProspect: promoteProspect, academyNextChange: academyNextChange, natOf: natOfP, onDuty: onDuty, INTL_WEEKS: INTL_WEEKS, FORMATIONS: FORMATIONS, SLOTS: SLOTS, CUPS: CUPS, WINDOWS: WINDOWS,
     newGame: newGame, value: value, maxFee: maxFee, wage: wage, wageBill: wageBill, tvPerWeek: tvPerWeek, ticketPrice: ticketPrice, ticket: ticket,
     sortedTable: sortedTable, lgOf: lgOf, euroTable: euroTable, EURO_KEYS: EURO_KEYS, userClub: userClub, userLeague: userLeague, fixtureThisWeek: fixtureThisWeek, clubFixtures: clubFixtures,
-    lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
+    lineup: lineup, autoXI: autoXI, arrange: arrange, formRating: formRating, benchFor: benchFor, benchSize: benchSize, roleList: roleList, roleFit: roleFit, ROLE_GROUP: ROLE_GROUP,
     posOf: function (p) { return p.sp || ({ G: 'GK', D: 'CB', M: 'CM', F: 'ST' })[p.p]; }, slotList: slotList, assistantPick: assistantPick, skill: skill, SKILLS: SKILLS, eff: eff, available: available, expectedGoals: expectedGoals, strength: strength,
     simulate: simulate, playWeek: playWeek, seasonOver: seasonOver, endSeason: endSeason,
     userFixtures: userFixtures, CUP_OF: CUP_OF, swapCount: swapCount, nextUserFixture: nextUserFixture, needsWinner: needsWinner, livePreview: livePreview, recordUserResult: recordUserResult, roundName: roundName, roundLabel: roundLabel, PROMO: PROMO, PO_WEEKS: PO_WEEKS,
